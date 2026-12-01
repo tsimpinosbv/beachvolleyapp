@@ -1,6 +1,6 @@
 // BV Supervisor Tools — service worker
 // Bump CACHE_VERSION any time app-shell files change, so clients pick up the update.
-const CACHE_VERSION = 'bv-tools-v36';
+const CACHE_VERSION = 'bv-tools-v37';
 const SHELL_CACHE = CACHE_VERSION + '-shell';
 const DATA_CACHE = CACHE_VERSION + '-data';
 const RUNTIME_CACHE = CACHE_VERSION + '-runtime';
@@ -51,7 +51,14 @@ const APP_SHELL = [
   './icons/icon-maskable-512.png',
   './icons/apple-touch-icon.png',
   './icons/favicon-32.png',
-  './icons/favicon-16.png'
+  './icons/favicon-16.png',
+  './library/',
+  './library/index.html',
+  './library/library.js',
+  './library/search.js',
+  './library/synonyms.js',
+  './library/config.js',
+  './library/vendor/supabase.js'
 ];
 
 const DATA_FILES = ['Ranking.xlsx', 'PointSystem.xlsx', 'Calendar.xlsx'];
@@ -105,6 +112,10 @@ self.addEventListener('fetch', (event) => {
 
   // GitHub API (δημοσίευση βαθμολογίας): ποτέ από cache.
   if (url.hostname === 'api.github.com') return;
+
+  // Βιβλιοθήκη κανονισμών (Supabase: είσοδος, έγγραφα, αναζήτηση): πάντα από το δίκτυο,
+  // ποτέ από cache — αλλιώς θα έδειχνε παλιά αποτελέσματα ή δεδομένα άλλου χρήστη.
+  if (url.hostname.endsWith('.supabase.co') || url.hostname.endsWith('.supabase.in')) return;
 
   // Page navigations: network-first (με όριο χρόνου για αδύναμο σήμα), μετά cache, μετά offline page.
   if (req.mode === 'navigate') {
