@@ -78,6 +78,12 @@
   .doc-row{display:flex; gap:12px; padding:12px 14px; color:var(--ink); border-bottom:1px solid var(--line); align-items:flex-start;}
   .doc-row:last-child{border-bottom:0;}
   .doc-row:hover{background:color-mix(in srgb,var(--brand) 5%,transparent);}
+  .doc-wrap{position:relative; border-bottom:1px solid var(--line);}
+  .doc-wrap:last-child{border-bottom:0;}
+  .doc-wrap .doc-row{border-bottom:0; padding-right:52px;}
+  .rm{position:absolute; right:8px; top:50%; transform:translateY(-50%); width:36px; height:36px; border:0; border-radius:9px; background:transparent; color:#b42318; opacity:.55; cursor:pointer; display:flex; align-items:center; justify-content:center;}
+  .rm:hover{opacity:1; background:#fde8e6;}
+  .rm svg{width:19px; height:19px;}
   .ext{flex:none; width:42px; text-align:center; font:700 11px Inter,sans-serif; padding:6px 0; border-radius:7px; background:color-mix(in srgb,var(--brand) 12%,transparent); color:var(--brand);}
   .ext-pdf{background:color-mix(in srgb,#d92d20 13%,transparent); color:#d92d20;}
   .ext-docx,.ext-doc{background:color-mix(in srgb,#2563eb 13%,transparent); color:#2563eb;}

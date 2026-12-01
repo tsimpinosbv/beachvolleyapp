@@ -133,7 +133,21 @@
     warn: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3 2 21h20L12 3z"/><path d="M12 10v5M12 18h.01"/></svg>'
   };
 
-  function render() { window.addEventListener('hashchange', route); route(); }
+  function render() {
+    window.addEventListener('hashchange', route);
+    app.addEventListener('click', async function (e) {
+      var b = e.target.closest('[data-rm]');
+      if (!b) return;
+      e.preventDefault(); e.stopPropagation();
+      var d = st.byId[b.dataset.rm];
+      if (!d || !confirm('Αφαίρεση του «' + d.title + '» από τη βιβλιοθήκη;\n\nΔεν θα ξαναμπεί στις ενημερώσεις (ούτε νεότερες εκδόσεις του). Μπορείς να το επαναφέρεις από τη Διαχείριση.')) return;
+      var r = await st.sb.rpc('exclude_document', { p_id: d.id });
+      if (r.error) { toast('Σφάλμα: ' + r.error.message); return; }
+      st.docs = st.docs.filter(function (x) { return x.id !== d.id; }); delete st.byId[d.id];
+      toast('Αφαιρέθηκε'); route();
+    });
+    route();
+  }
   function go(h) { if (location.hash === h) route(); else location.hash = h; }
   function sportName(sp) { return sp === 'beach' ? 'Beach Volleyball' : 'Volleyball'; }
 
@@ -279,10 +293,13 @@
     if (isFresh(d)) badges += '<span class="badge">' + (new Date(d.first_seen).getTime() > st.importDay + 864e5 ? 'Νέο' : 'Ενημερώθηκε') + '</span>';
     var nw = newerOf(d);
     if (nw) badges += '<span class="badge warn">' + ICON.warn + 'Νεότερη έκδοση: ' + esc(SOURCES[nw.source]) + ' ' + nw.year + '</span>';
-    return '<a class="doc-row" href="' + esc(d.url) + '" target="_blank" rel="noopener">' +
+    var row = '<a class="doc-row" href="' + esc(d.url) + '" target="_blank" rel="noopener">' +
       '<span class="ext ext-' + esc(ext) + '">' + esc(ext.toUpperCase()) + '</span>' +
       '<span class="doc-main"><span class="doc-title">' + esc(d.title) + '</span>' +
       (meta ? '<span class="doc-meta">' + meta + '</span>' : '') + (badges ? '<span class="badges">' + badges + '</span>' : '') + '</span></a>';
+    if (!(st.profile && st.profile.is_admin)) return row;
+    return '<div class="doc-wrap">' + row + '<button type="button" class="rm" data-rm="' + esc(d.id) + '" title="Αφαίρεση από τη βιβλιοθήκη" aria-label="Αφαίρεση">' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></div>';
   }
 
   // ------------------------------------------------------------------ αναζήτηση
@@ -393,6 +410,16 @@
           '<button class="lib-btn lib-ghost lib-danger" data-act="delete" data-id="' + u.id + '">Διαγραφή</button></div>') + '</div>';
     }).join('') + '</div>';
 
+    var ex = await st.sb.from('excluded_docs').select('url,source,title,created_at').order('created_at', { ascending: false });
+    var exl = ex.data || [];
+    html += '<h2>Αφαιρεμένα έγγραφα (' + exl.length + ')</h2>' + (exl.length
+      ? '<div class="list">' + exl.map(function (x) {
+          return '<div class="doc-row"><span class="doc-main"><span class="doc-title">' + esc(x.title || x.url) + '</span>' +
+            '<span class="doc-meta"><span>' + esc(SOURCES[x.source] || x.source || '') + '</span><span>αφαιρέθηκε ' + fmtDate(x.created_at) + '</span></span></span>' +
+            '<button type="button" class="btn ghost small" data-restore="' + esc(x.url) + '">Επαναφορά</button></div>';
+        }).join('') + '</div><p class="lib-small">Όσα επαναφέρεις ξαναμπαίνουν με την επόμενη ενημέρωση (κάθε πρωί).</p>'
+      : '<p class="lib-small">Κανένα. Για να αφαιρέσεις ένα έγγραφο, πάτα το καλαθάκι δίπλα του στη λίστα.</p>');
+
     if (run) {
       html += '<h2>Τελευταίος έλεγχος site — ' + fmtDate(run.started_at) + (run.ok ? '' : ' <span class="lib-bad">(με σφάλματα)</span>') + '</h2>';
       html += '<table class="lib-table"><tr><th>Φορέας</th><th>Βρέθηκαν</th><th>Κρατήθηκαν</th><th>Νέα</th><th>Αλλαγές</th><th>Αφαιρέθηκαν</th><th></th></tr>' +
@@ -415,6 +442,12 @@
       if (res.error) { toast('Σφάλμα: ' + res.error.message); this.checked = !v; return; }
       toast(v ? 'Αυτόματη έγκριση: ενεργή' : 'Αυτόματη έγκριση: ανενεργή'); renderAdmin();
     };
+    body.querySelectorAll('[data-restore]').forEach(function (b) {
+      b.onclick = async function () {
+        var r2 = await st.sb.rpc('restore_document', { p_url: b.dataset.restore });
+        if (r2.error) toast('Σφάλμα: ' + r2.error.message); else { toast('Θα επανέλθει στην επόμενη ενημέρωση'); renderAdmin(); }
+      };
+    });
     body.querySelectorAll('[data-act]').forEach(function (b) {
       b.onclick = async function () {
         var id = b.dataset.id, act = b.dataset.act, res;
