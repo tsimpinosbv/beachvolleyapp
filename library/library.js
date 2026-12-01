@@ -99,7 +99,10 @@
       '<button class="lib-btn lib-google" id="libLogin">' +
       '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.2-.1-2.3-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.2-.1-2.3-.4-3.5z"/></svg>' +
       'Σύνδεση με Google</button>' +
-      '<p class="lib-small">Την πρώτη φορά ο διαχειριστής πρέπει να εγκρίνει τον λογαριασμό σου.</p></div>';
+      '<p class="lib-small" id="libLoginNote">Αρκεί ένας λογαριασμός Google (Gmail).</p></div>';
+    st.sb.rpc('get_auto_approve').then(function (r) {
+      if (r && r.data === false) { var n = $('#libLoginNote'); if (n) n.textContent = 'Την πρώτη φορά ο διαχειριστής πρέπει να εγκρίνει τον λογαριασμό σου.'; }
+    }, function () {});
     $('#libLogin').onclick = function () {
       st.sb.auth.signInWithOAuth({ provider: 'google',
         options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } } });
@@ -295,7 +298,12 @@
     var p = await st.sb.from('profiles').select('*').order('created_at', { ascending: false });
     var r = await st.sb.from('runs').select('id,started_at,finished_at,ok,summary,report').order('id', { ascending: false }).limit(1);
     var users = p.data || [], run = r.data && r.data[0];
+    var aa = await st.sb.rpc('get_auto_approve'), auto = !!(aa && aa.data);
     var html = '<div class="lib-admin"><div class="lib-admin-h"><h2>Χρήστες</h2><button class="lib-link" id="libBack">‹ Πίσω στα έγγραφα</button></div>';
+    html += '<label class="lib-toggle"><input type="checkbox" id="libAuto"' + (auto ? ' checked' : '') + '> ' +
+      '<span><b>Αυτόματη έγκριση νέων χρηστών</b><br><small>' + (auto
+        ? 'Όποιος μπει με Google βλέπει αμέσως τα έγγραφα. Μπορείς να αφαιρέσεις πρόσβαση από κάποιον παρακάτω.'
+        : 'Κάθε νέος χρήστης περιμένει έγκριση από εσένα.') + '</small></span></label>';
     html += '<div class="lib-users">' + users.map(function (u) {
       return '<div class="lib-user' + (u.approved ? '' : ' pending') + '"><div><b>' + esc(u.full_name || u.email) + '</b><br><small>' + esc(u.email || '') +
         (u.is_admin ? ' · διαχειριστής' : '') + (u.last_seen ? ' · τελ. είσοδος ' + fmtDate(u.last_seen) : '') + '</small></div>' +
@@ -322,6 +330,11 @@
     html += '</div>';
     body.innerHTML = html;
     $('#libBack').onclick = function () { renderBody(); };
+    $('#libAuto').onchange = async function () {
+      var v = this.checked, res = await st.sb.rpc('set_auto_approve', { v: v });
+      if (res.error) { toast('Σφάλμα: ' + res.error.message); this.checked = !v; return; }
+      toast(v ? 'Αυτόματη έγκριση: ενεργή' : 'Αυτόματη έγκριση: ανενεργή'); renderAdmin();
+    };
     body.querySelectorAll('[data-act]').forEach(function (b) {
       b.onclick = async function () {
         var id = b.dataset.id, act = b.dataset.act, res;
