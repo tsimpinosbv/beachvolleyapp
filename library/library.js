@@ -87,7 +87,7 @@
 
   // ------------------------------------------------------------------ είσοδος
   function renderUserBox() {
-    var box = $('#libUser');
+    var box = $('#libUser'); if (!box) return;
     if (!st.user) { box.innerHTML = ''; return; }
     var name = (st.user.user_metadata && (st.user.user_metadata.full_name || st.user.user_metadata.name)) || st.user.email;
     box.innerHTML = '<span class="lib-me">' + esc(name) + '</span><button class="lib-link" id="libOut">Αποσύνδεση</button>';
@@ -117,91 +117,126 @@
       'ανανέωσε τη σελίδα.</p><button class="lib-btn" onclick="location.reload()">Ανανέωση</button></div>';
   }
 
-  // ------------------------------------------------------------------ κύρια οθόνη
-  function render() {
-    var types = SPORT_TYPES[st.sport];
-    var srcCounts = {};
-    st.docs.forEach(function (d) { if (inSport(d)) srcCounts[d.source] = (srcCounts[d.source] || 0) + 1; });
+  // ------------------------------------------------------------------ οθόνες (διευθύνσεις με #)
+  //  #/beach  ·  #/beach/rules  ·  #/beach/search/<λέξεις>  ·  #/admin
+  var TYPE_COLORS = { rules: '#1f7fc4', casebook: '#6b4fa0', guidelines: '#2f7d6d', challenge: '#c0392b',
+    referees: '#b7791f', competitions: '#0e7a5f', supervisors: '#155a8a' };
+  var TYPE_HINT = {
+    rules: 'Επίσημοι κανονισμοί και αλλαγές', casebook: 'Περιπτώσεις και ερμηνείες',
+    guidelines: 'Οδηγίες και κατευθύνσεις διαιτησίας', challenge: 'Video challenge / video check',
+    referees: 'Πρωτόκολλα, φύλλα, σεμινάρια', competitions: 'Προκηρύξεις και κανονισμοί διοργάνωσης',
+    supervisors: 'Reports, φόρμες, checklists'
+  };
 
+  function render() { window.addEventListener('hashchange', route); route(); }
+  function go(h) { if (location.hash === h) route(); else location.hash = h; }
+
+  function route() {
+    if (!st.profile || !st.profile.approved) return;
+    var parts = location.hash.replace(/^#\/?/, '').split('/').map(function (x) { try { return decodeURIComponent(x); } catch (e) { return x; } });
+    if (parts[0] === 'admin' && st.profile.is_admin) { renderFrame(true); renderAdmin(); return; }
+    if (parts[0] === 'volley' || parts[0] === 'beach') { st.sport = parts[0]; lsSet('lib_sport', st.sport); }
+    st.type = ''; st.q = ''; st.source = '';
+    if (parts[1] === 'search') st.q = parts.slice(2).join('/');
+    else if (parts[1] && SPORT_TYPES[st.sport].indexOf(parts[1]) >= 0) st.type = parts[1];
+    renderFrame(false);
+    if (st.q) doSearch(); else if (st.type) renderCategory(); else renderHome();
+    window.scrollTo(0, 0);
+  }
+
+  function renderFrame(isAdmin) {
     app.innerHTML =
-      '<div class="lib-seg" role="tablist">' +
-        segBtn('volley', 'Volleyball') + segBtn('beach', 'Beach Volleyball') +
-      '</div>' +
+      (isAdmin ? '' :
+      '<div class="lib-seg" role="tablist">' + segBtn('volley', 'Volleyball') + segBtn('beach', 'Beach Volleyball') + '</div>' +
       '<form class="lib-search" id="libForm" role="search">' +
         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>' +
-        '<input id="libQ" type="search" enterkeyhint="search" autocomplete="off" placeholder="Αναζήτηση μέσα στα έγγραφα… π.χ. κλήρωση, αντένα, «τεχνικό τάιμ άουτ»" value="' + esc(st.q) + '">' +
-        '<button class="lib-btn" type="submit">Αναζήτηση</button>' +
-      '</form>' +
-      '<div class="lib-chips" aria-label="Φορέας">' + chip('source', '', 'Όλοι οι φορείς') +
-        SOURCE_ORDER.filter(function (s) { return srcCounts[s]; }).map(function (s) {
-          return chip('source', s, SOURCES[s] + ' <span>' + srcCounts[s] + '</span>');
-        }).join('') + '</div>' +
-      '<div class="lib-chips" aria-label="Είδος">' + chip('type', '', 'Όλα τα είδη') +
-        types.map(function (t) { return chip('type', t, TYPES[t]); }).join('') + '</div>' +
-      '<div id="libBody"></div>' +
-      '<div class="lib-foot" id="libFoot"></div>';
-
-    app.querySelectorAll('[data-sport]').forEach(function (b) {
-      b.onclick = function () { st.sport = b.dataset.sport; lsSet('lib_sport', st.sport);
-        if (st.type && SPORT_TYPES[st.sport].indexOf(st.type) < 0) st.type = '';
-        render(); if (st.q) doSearch(); };
-    });
-    app.querySelectorAll('[data-f]').forEach(function (b) {
-      b.onclick = function () { st[b.dataset.f] = b.dataset.v; render(); if (st.q) doSearch(); };
-    });
-    $('#libForm').onsubmit = function (e) { e.preventDefault(); st.q = $('#libQ').value.trim(); doSearch(); };
-    $('#libQ').addEventListener('search', function () { if (!this.value) { st.q = ''; st.results = null; renderBody(); } });
-    renderBody();
+        '<input id="libQ" type="search" enterkeyhint="search" autocomplete="off" placeholder="Αναζήτηση μέσα στα έγγραφα" value="' + esc(st.q) + '">' +
+      '</form>') +
+      '<div id="libBody"></div><div class="lib-foot" id="libFoot"></div>';
+    if (!isAdmin) {
+      app.querySelectorAll('[data-sport]').forEach(function (b) {
+        b.onclick = function () {
+          var sp = b.dataset.sport, rest = '';
+          if (st.q) rest = '/search/' + encodeURIComponent(st.q);
+          else if (st.type && SPORT_TYPES[sp].indexOf(st.type) >= 0) rest = '/' + st.type;
+          go('#/' + sp + rest);
+        };
+      });
+      $('#libForm').onsubmit = function (e) {
+        e.preventDefault();
+        var q = $('#libQ').value.trim();
+        $('#libQ').blur();
+        go('#/' + st.sport + (q ? '/search/' + encodeURIComponent(q) : ''));
+      };
+    }
     renderFoot();
   }
 
   function segBtn(v, label) {
-    return '<button role="tab" aria-selected="' + (st.sport === v) + '" class="' + (st.sport === v ? 'on' : '') +
+    return '<button type="button" role="tab" aria-selected="' + (st.sport === v) + '" class="' + (st.sport === v ? 'on' : '') +
       '" data-sport="' + v + '">' + label + '</button>';
-  }
-  function chip(f, v, label) {
-    return '<button class="lib-chip' + (st[f] === v ? ' on' : '') + '" data-f="' + f + '" data-v="' + v + '">' + label + '</button>';
   }
   function inSport(d) { return d.sport === st.sport || d.sport === 'both'; }
   function visible(d) {
     return inSport(d) && (!st.source || d.source === st.source) && (!st.type || d.doc_type === st.type) &&
       SPORT_TYPES[st.sport].indexOf(d.doc_type) >= 0;
   }
+  function current(list) { return list.filter(function (d) { return !isOld(d); }); }
+  function isFresh(d) { return daysAgo(d.updated_at) < 21 && new Date(d.updated_at).getTime() > st.importDay + 864e5; }
 
-  function renderBody() {
+  // Αρχική: πλακίδια ανά είδος
+  function renderHome() {
     var body = $('#libBody');
-    if (!body) return;
-    if (st.q) { renderResults(body); return; }
-    var all = st.docs.filter(visible);
-    var hidden = all.filter(isOld), docs = st.showOld ? all : all.filter(function (d) { return !isOld(d); });
-    var oldBtn = hidden.length ? '<div class="lib-oldbar"><button class="lib-btn lib-ghost" id="libOld">' +
-      (st.showOld ? 'Απόκρυψη παλαιότερων εκδόσεων' : 'Εμφάνιση παλαιότερων εκδόσεων (' + hidden.length + ')') + '</button></div>' : '';
-    if (!docs.length) {
-      body.innerHTML = '<div class="lib-empty">' + (hidden.length
-        ? 'Με αυτά τα φίλτρα υπάρχουν μόνο παλαιότερες εκδόσεις — η νεότερη είναι σε άλλον φορέα.'
-        : 'Δεν υπάρχουν έγγραφα με αυτά τα φίλτρα.') + '</div>' + oldBtn;
-      bindOld(); return;
+    var mine = current(st.docs.filter(function (d) { return inSport(d) && SPORT_TYPES[st.sport].indexOf(d.doc_type) >= 0; }));
+    var html = '<div class="lib-tiles">' + SPORT_TYPES[st.sport].map(function (t) {
+      var list = mine.filter(function (d) { return d.doc_type === t; });
+      if (!list.length) return '';
+      var last = list.map(function (d) { return d.updated_at || ''; }).sort().pop();
+      var fresh = list.some(isFresh);
+      return '<a class="lib-tile" style="--tc:' + TYPE_COLORS[t] + '" href="#/' + st.sport + '/' + t + '">' +
+        '<span class="lib-tile-n">' + TYPES[t] + (fresh ? ' <i class="lib-dot" title="Νέα ή ενημερωμένα έγγραφα"></i>' : '') + '</span>' +
+        '<span class="lib-tile-c">' + list.length + ' έγγραφα · ' + fmtDate(last) + '</span></a>';
+    }).join('') + '</div>';
+    var recent = mine.filter(isFresh).sort(function (a, b) { return (b.updated_at || '').localeCompare(a.updated_at || ''); }).slice(0, 6);
+    if (recent.length) {
+      html += '<h2 class="lib-h2">Πρόσφατες ενημερώσεις</h2><div class="lib-rows">' + recent.map(function (d) { return docRow(d, true); }).join('') + '</div>';
     }
-    var html = '';
-    SPORT_TYPES[st.sport].forEach(function (t) {
-      var list = docs.filter(function (d) { return d.doc_type === t; });
-      if (!list.length) return;
-      list.sort(function (a, b) {
-        return (SOURCE_ORDER.indexOf(a.source) - SOURCE_ORDER.indexOf(b.source)) ||
-          ((b.year || 0) - (a.year || 0)) || a.title.localeCompare(b.title, 'el');
+    body.innerHTML = html;
+  }
+
+  // Λίστα ενός είδους
+  function renderCategory() {
+    var body = $('#libBody');
+    var all = st.docs.filter(function (d) { return inSport(d) && d.doc_type === st.type; });
+    var srcs = SOURCE_ORDER.filter(function (s) { return all.some(function (d) { return d.source === s; }); });
+    body.innerHTML =
+      '<div class="lib-head"><a class="lib-back" href="#/' + st.sport + '" aria-label="Πίσω">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></a>' +
+        '<h1 style="--tc:' + TYPE_COLORS[st.type] + '">' + TYPES[st.type] + '</h1></div>' +
+      '<div class="lib-filters"><input id="libFlt" type="search" placeholder="Φίλτρο τίτλου" autocomplete="off">' +
+        (srcs.length > 1 ? '<select id="libSrc"><option value="">Όλοι οι φορείς</option>' +
+          srcs.map(function (s) { return '<option value="' + s + '">' + SOURCES[s] + '</option>'; }).join('') + '</select>' : '') +
+      '</div><div id="libList"></div>';
+    var draw = function () {
+      var f = S.norm($('#libFlt').value.trim()), src = $('#libSrc') ? $('#libSrc').value : '';
+      var list = all.filter(function (d) { return (!src || d.source === src) && (!f || S.norm(d.title).indexOf(f) >= 0); });
+      var old = list.filter(isOld), cur = st.showOld ? list : current(list);
+      cur.sort(function (a, b) {
+        return ((b.year || 0) - (a.year || 0)) || (SOURCE_ORDER.indexOf(a.source) - SOURCE_ORDER.indexOf(b.source)) ||
+          a.title.localeCompare(b.title, 'el');
       });
-      html += '<section class="lib-group"><h2>' + TYPES[t] + ' <span>' + list.length + '</span></h2><div class="lib-list">' +
-        list.map(function (d) { return docRow(d); }).join('') + '</div></section>';
-    });
-    body.innerHTML = html + oldBtn;
-    bindOld();
+      var oldBtn = old.length ? '<div class="lib-oldbar"><button type="button" class="lib-link" id="libOld">' +
+        (st.showOld ? 'Απόκρυψη παλαιότερων εκδόσεων' : 'Εμφάνιση παλαιότερων εκδόσεων (' + old.length + ')') + '</button></div>' : '';
+      $('#libList').innerHTML = (cur.length ? '<div class="lib-rows">' + cur.map(function (d) { return docRow(d); }).join('') + '</div>'
+        : '<p class="lib-empty">' + (old.length ? 'Υπάρχουν μόνο παλαιότερες εκδόσεις — η νεότερη είναι σε άλλον φορέα.' : 'Δεν βρέθηκαν έγγραφα.') + '</p>') + oldBtn;
+      var b = $('#libOld'); if (b) b.onclick = function () { st.showOld = !st.showOld; draw(); };
+    };
+    $('#libFlt').oninput = draw;
+    if ($('#libSrc')) $('#libSrc').onchange = draw;
+    draw();
   }
 
-  function bindOld() {
-    var b = $('#libOld');
-    if (b) b.onclick = function () { st.showOld = !st.showOld; if (st.q) renderResults($('#libBody')); else renderBody(); };
-  }
-
+  function isOld(d) { return !!newerOf(d); }
   // Νεότερη έκδοση του ίδιου είδους εγγράφου, στην ίδια γλώσσα, από οποιονδήποτε φορέα
   function newerOf(d) {
     if (!CORE[d.doc_type] || !d.year) return null;
@@ -212,111 +247,101 @@
     });
     return best;
   }
-  function isOld(d) { return !!newerOf(d); }
 
-  function docRow(d) {
-    var badges = '<span class="lib-src lib-src-' + d.source + '">' + SOURCES[d.source] + '</span>';
-    if (d.year) badges += '<span class="lib-tag">' + d.year + '</span>';
-    badges += '<span class="lib-tag">' + (d.lang === 'el' ? 'ΕΛ' : 'EN') + '</span>';
-    var after = st.importDay + 864e5;   // ό,τι μπήκε την ημέρα της πρώτης εισαγωγής δεν είναι «νέο»
-    if (daysAgo(d.updated_at) < 21 && new Date(d.updated_at).getTime() > after) {
-      badges += '<span class="lib-tag lib-new">' + (new Date(d.first_seen).getTime() > after && daysAgo(d.first_seen) < 21 ? 'Νέο' : 'Ενημερώθηκε') + '</span>';
-    }
-    if (!d.has_text && d.file_type) badges += '<span class="lib-tag lib-dim" title="Δεν βρέθηκε κείμενο (π.χ. σκαναρισμένο ή φόρμα)">χωρίς αναζήτηση</span>';
-    var older = '', nw = newerOf(d);
-    if (nw) older = '<div class="lib-older">Παλαιότερη έκδοση — νεότερη: ' + esc(SOURCES[nw.source]) + ' ' + nw.year + '</div>';
-    return '<a class="lib-doc" href="' + esc(d.url) + '" target="_blank" rel="noopener">' +
-      '<span class="lib-ico">' + (d.file_type === 'docx' ? 'DOC' : 'PDF') + '</span>' +
-      '<span class="lib-dt"><span class="lib-title">' + esc(d.title) + '</span>' +
-      '<span class="lib-badges">' + badges + '</span>' + older + '</span>' +
-      '<svg class="lib-arr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M7 17 17 7M8 7h9v9"/></svg></a>';
+  function docRow(d, showType) {
+    var ext = (d.file_type || 'pdf').toUpperCase();
+    var meta = [SOURCES[d.source]];
+    if (d.year) meta.push(d.year);
+    if (d.lang === 'el') meta.push('Ελληνικά');
+    if (showType) meta.push(TYPES[d.doc_type]);
+    var badges = '';
+    if (isFresh(d)) badges += '<span class="lib-badge lib-new">' + (new Date(d.first_seen).getTime() > st.importDay + 864e5 ? 'Νέο' : 'Ενημερώθηκε') + '</span>';
+    var nw = newerOf(d);
+    if (nw) badges += '<span class="lib-badge lib-warn">Νεότερη: ' + esc(SOURCES[nw.source]) + ' ' + nw.year + '</span>';
+    return '<a class="lib-row" href="' + esc(d.url) + '" target="_blank" rel="noopener">' +
+      '<span class="lib-ext lib-ext-' + esc(d.file_type || 'pdf') + '">' + esc(ext) + '</span>' +
+      '<span class="lib-rmain"><span class="lib-rtitle">' + esc(d.title) + '</span>' +
+      '<span class="lib-rmeta">' + meta.map(esc).join(' · ') + badges + '</span></span></a>';
   }
 
   // ------------------------------------------------------------------ αναζήτηση
   async function doSearch() {
     var body = $('#libBody');
-    if (!st.q) { st.results = null; renderBody(); return; }
     body.innerHTML = '<div class="lib-loading">Αναζήτηση…</div>';
     var q = S.buildQuery(st.q, syn, 'and');
-    if (!q.tsquery) { body.innerHTML = '<div class="lib-empty">Γράψε τουλάχιστον μία λέξη.</div>'; return; }
-    var args = { q: q.tsquery, p_sport: st.sport, p_source: st.source || null, p_type: st.type || null, p_limit: 80 };
+    if (!q.tsquery) { body.innerHTML = '<p class="lib-empty">Γράψε τουλάχιστον μία λέξη.</p>'; return; }
+    var args = { q: q.tsquery, p_sport: st.sport, p_source: null, p_type: null, p_limit: 80 };
     var r = await st.sb.rpc('search_pages', args);
     var loose = false;
     if (!r.error && (!r.data || !r.data.length) && q.tsquery.indexOf('&') >= 0) {
       args.q = S.buildQuery(st.q, syn, 'or').tsquery; loose = true;
       r = await st.sb.rpc('search_pages', args);
     }
-    if (r.error) { body.innerHTML = '<div class="lib-card lib-warn">Σφάλμα αναζήτησης: ' + esc(r.error.message) + '</div>'; return; }
+    if (r.error) { body.innerHTML = '<p class="lib-empty">Σφάλμα αναζήτησης: ' + esc(r.error.message) + '</p>'; return; }
     st.results = { rows: r.data || [], terms: q.terms, loose: loose };
     renderResults(body);
   }
 
   function renderResults(body) {
     var res = st.results;
-    if (!res) { body.innerHTML = '<div class="lib-loading">Αναζήτηση…</div>'; return; }
-    // Ομαδοποίηση ανά έγγραφο (μέχρι 3 σελίδες το καθένα)
     var groups = [], idx = {}, oldHits = {};
     res.rows.forEach(function (row) {
-      var d = st.byId[row.doc_id]; if (!d) return;
+      var d = st.byId[row.doc_id]; if (!d || !visible(d)) return;
       if (isOld(d)) { oldHits[d.id] = 1; if (!st.showOld) return; }
       if (!(row.doc_id in idx)) { idx[row.doc_id] = groups.length; groups.push({ d: d, rows: [] }); }
       var g = groups[idx[row.doc_id]];
-      if (g.rows.length < 3) g.rows.push(row);
+      if (g.rows.length < 2) g.rows.push(row);
     });
-    // Αντιστοίχιση και στους τίτλους (έγγραφα χωρίς κείμενο, π.χ. φόρμες)
     var nq = S.words(st.q).map(S.stem);
     var titleHits = st.docs.filter(function (d) {
       if (!visible(d) || d.id in idx || (!st.showOld && isOld(d))) return false;
       var nt = S.norm(d.title);
       return nq.length && nq.every(function (w) { return nt.indexOf(w) >= 0; });
     });
-
     var nOld = Object.keys(oldHits).length;
-    var oldBtn = nOld ? '<div class="lib-oldbar"><button class="lib-btn lib-ghost" id="libOld">' +
-      (st.showOld ? 'Απόκρυψη παλαιότερων εκδόσεων' : 'Αποτελέσματα και από παλαιότερες εκδόσεις (' + nOld + ')') + '</button></div>' : '';
+    var oldBtn = nOld ? '<div class="lib-oldbar"><button type="button" class="lib-link" id="libOld">' +
+      (st.showOld ? 'Απόκρυψη παλαιότερων εκδόσεων' : 'Και από παλαιότερες εκδόσεις (' + nOld + ')') + '</button></div>' : '';
+    var head = '<div class="lib-head"><a class="lib-back" href="#/' + st.sport + '" aria-label="Πίσω">' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></a>' +
+      '<h1>«' + esc(st.q) + '»</h1></div>';
     if (!groups.length && !titleHits.length) {
-      body.innerHTML = '<div class="lib-empty">Δεν βρέθηκε τίποτα για «' + esc(st.q) + '» στο ' +
-        (st.sport === 'beach' ? 'Beach Volleyball' : 'Volleyball') + '. Δοκίμασε άλλη λέξη ή την άλλη καρτέλα.</div>' + oldBtn;
+      body.innerHTML = head + '<p class="lib-empty">Δεν βρέθηκε τίποτα στο ' + (st.sport === 'beach' ? 'Beach Volleyball' : 'Volleyball') +
+        '. Δοκίμασε άλλη λέξη ή την άλλη καρτέλα.</p>' + oldBtn;
       bindOld(); return;
     }
-    var html = '<div class="lib-resinfo">' + groups.length + ' έγγραφα με αποτελέσματα' +
-      (res.loose ? ' · <em>δεν βρέθηκαν όλες οι λέξεις μαζί — εμφανίζονται όσα έχουν κάποιες</em>' : '') + '</div>';
+    var html = head + '<p class="lib-resinfo">' + groups.length + ' έγγραφα' + (res.loose ? ' · με κάποιες από τις λέξεις' : '') + '</p>';
     html += groups.map(function (g) {
       var d = g.d;
-      return '<article class="lib-hit"><div class="lib-hit-h"><a href="' + esc(d.url) + '" target="_blank" rel="noopener">' + esc(d.title) + '</a>' +
-        '<span class="lib-badges"><span class="lib-src lib-src-' + d.source + '">' + SOURCES[d.source] + '</span>' +
-        (d.year ? '<span class="lib-tag">' + d.year + '</span>' : '') + '<span class="lib-tag">' + TYPES[d.doc_type] + '</span></span></div>' +
+      return '<article class="lib-hit"><a class="lib-hit-t" href="' + esc(d.url) + '" target="_blank" rel="noopener">' + esc(d.title) + '</a>' +
+        '<div class="lib-rmeta">' + esc(SOURCES[d.source]) + (d.year ? ' · ' + d.year : '') + ' · ' + esc(TYPES[d.doc_type]) + '</div>' +
         g.rows.map(function (row) {
           return '<a class="lib-snip" href="' + esc(pageUrl(d, row.page)) + '" target="_blank" rel="noopener">' +
-            '<span class="lib-page">σελ. ' + row.page + '</span><span>' + S.snippet(row.content, res.terms) + '</span></a>';
+            '<span class="lib-page">σελ. ' + row.page + '</span><span>' + S.snippet(row.content, res.terms, 200) + '</span></a>';
         }).join('') + '</article>';
     }).join('');
-    if (titleHits.length) {
-      html += '<section class="lib-group"><h2>Ταιριάζει ο τίτλος</h2><div class="lib-list">' +
-        titleHits.map(function (d) { return docRow(d); }).join('') + '</div></section>';
-    }
+    if (titleHits.length) html += '<h2 class="lib-h2">Ταιριάζει ο τίτλος</h2><div class="lib-rows">' + titleHits.map(function (d) { return docRow(d, true); }).join('') + '</div>';
     body.innerHTML = html + oldBtn;
     bindOld();
   }
+  function bindOld() {
+    var b = $('#libOld');
+    if (b) b.onclick = function () { st.showOld = !st.showOld; renderResults($('#libBody')); };
+  }
 
   function pageUrl(d, page) {
-    // Τα περισσότερα προγράμματα προβολής PDF ανοίγουν απευθείας στη σελίδα με #page=N
     return d.file_type === 'pdf' ? d.url + '#page=' + page : d.url;
   }
 
   // ------------------------------------------------------------------ υποσέλιδο & διαχείριση
   function renderFoot() {
     var f = $('#libFoot'); if (!f) return;
-    var s = '';
-    if (st.run) {
-      s += 'Τελευταίος έλεγχος των site: <b>' + fmtDate(st.run.finished_at) + '</b>';
-      var bad = Object.keys(st.run.summary || {}).filter(function (k) { return !st.run.summary[k].ok; });
-      if (bad.length) s += ' · <span class="lib-bad">χωρίς απάντηση: ' + bad.map(function (k) { return SOURCES[k] || k; }).join(', ') + '</span>';
-    } else s += 'Δεν έχει γίνει ακόμα έλεγχος των site.';
-    s += ' · ' + st.docs.length + ' έγγραφα';
-    if (st.profile && st.profile.is_admin) s += ' · <button class="lib-link" id="libAdminBtn">Διαχείριση</button>';
-    f.innerHTML = s;
-    var b = $('#libAdminBtn'); if (b) b.onclick = renderAdmin;
+    var parts = [];
+    if (st.run) parts.push('Ενημέρωση: ' + fmtDate(st.run.finished_at));
+    if (st.profile && st.profile.is_admin) parts.push('<a href="#/admin">Διαχείριση</a>');
+    parts.push('<button type="button" class="lib-link" id="libOut">Αποσύνδεση</button>');
+    parts.push('<a href="privacy.html">Απόρρητο</a>');
+    f.innerHTML = parts.join(' · ');
+    $('#libOut').onclick = function () { st.sb.auth.signOut(); };
   }
 
   async function renderAdmin() {
@@ -356,7 +381,7 @@
     }
     html += '</div>';
     body.innerHTML = html;
-    $('#libBack').onclick = function () { renderBody(); };
+    $('#libBack').onclick = function () { go('#/' + st.sport); };
     $('#libAuto').onchange = async function () {
       var v = this.checked, res = await st.sb.rpc('set_auto_approve', { v: v });
       if (res.error) { toast('Σφάλμα: ' + res.error.message); this.checked = !v; return; }
