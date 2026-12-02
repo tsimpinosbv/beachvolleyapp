@@ -23,7 +23,7 @@
   var st = {
     sb: null, user: null, profile: null, docs: [], byId: {}, run: null,
     sport: lsGet('lib_sport') || 'beach', source: '', type: '', q: '', results: null, busy: false,
-    showOld: false, importDay: 0, events: null, calMonth: '', calDay: '', calReg: '', edit: false, calPast: false
+    showOld: false, importDay: 0, events: null, calMonth: '', calDay: '', calReg: '', edit: false, calPast: false, calOpen: {}
   };
   var CATS = { gr: 'Ελλάδα', cev: 'CEV', zonal: 'Ζωνικές', fivb: 'FIVB' };
   var CAT_COLORS = { gr: 'var(--c-eope)', cev: 'var(--c-cev)', zonal: 'var(--c-sydpeaaa)', fivb: 'var(--c-fivb)' };
@@ -438,16 +438,24 @@
     dated.forEach(function (e) { (months[e.start_date.slice(0, 7)] = months[e.start_date.slice(0, 7)] || []).push(e); });
     var keys = Object.keys(months).sort();
     var past = keys.filter(function (k) { return k < nowYm; }), next = keys.filter(function (k) { return k >= nowYm; });
+    var MAXR = 5;
     var card = function (k) {
-      var list = months[k];
-      return '<section class="mcard' + (k < nowYm ? ' past' : '') + (k === nowYm ? ' now' : '') + '"><header><h2>' + MONTHS[+k.slice(5, 7) - 1] +
-        ' <span>' + k.slice(0, 4) + '</span></h2><span class="cnt">' + list.length + '</span></header>' +
-        '<div class="mlist">' + list.map(evRow).join('') + '</div></section>';
+      var list = months[k], open = st.calOpen[k];
+      var rows = open ? list : list.slice(0, MAXR);
+      return '<section class="mcard' + (k < nowYm ? ' past' : '') + '" id="m-' + k + '"><header><h2>' + MONTHS[+k.slice(5, 7) - 1] +
+        ' ' + k.slice(0, 4) + '</h2><span class="cnt">' + list.length + '</span></header>' +
+        '<div class="mlist">' + rows.map(evRow).join('') + '</div>' +
+        (list.length > MAXR ? '<button type="button" class="more" data-more="' + k + '">' + (open ? 'Λιγότερα' : '+' + (list.length - MAXR) + ' ακόμα') + '</button>' : '') +
+        '</section>';
     };
     var html = '';
     if (past.length) html += '<p class="center"><button type="button" class="linkbtn small" id="calPastBtn">' +
       (st.calPast ? 'Απόκρυψη προηγούμενων μηνών' : 'Προηγούμενοι μήνες (' + past.length + ')') + '</button></p>';
     var shown = (st.calPast ? past : []).concat(next);
+    if (shown.length > 1) html = '<nav class="mjump">' + shown.map(function (k) {
+      return '<a href="#" data-jump="' + k + '"' + (k < nowYm ? ' class="past"' : '') + '>' + MON_SHORT[+k.slice(5, 7) - 1].charAt(0) + MON_SHORT[+k.slice(5, 7) - 1].slice(1).toLowerCase() +
+        (k.slice(0, 4) !== nowYm.slice(0, 4) ? ' ' + k.slice(2, 4) : '') + '</a>';
+    }).join('') + '</nav>' + html;
     html += shown.length ? '<div class="mcards">' + shown.map(card).join('') + '</div>'
                          : '<p class="muted center">Δεν υπάρχουν προγραμματισμένες διοργανώσεις.</p>';
     if (seasons.length) html += '<details class="seasons"><summary>Πρωταθλήματα ΕΟΠΕ (' + seasons.length + ')</summary><div class="list">' +
@@ -457,13 +465,30 @@
       }).join('') + '</div></details>';
     $('#calBody').innerHTML = html;
     var pb = $('#calPastBtn'); if (pb) pb.onclick = function () { st.calPast = !st.calPast; renderCalendar(); };
+    $('#calBody').querySelectorAll('[data-more]').forEach(function (x) {
+      x.onclick = function () { var k = x.dataset.more; st.calOpen[k] = !st.calOpen[k];
+        var sec = $('#m-' + k); var tmp = document.createElement('div'); tmp.innerHTML = card(k); sec.replaceWith(tmp.firstChild);
+        renderCalendarBindMore(card); };
+    });
+    $('#calBody').querySelectorAll('[data-jump]').forEach(function (x) {
+      x.onclick = function (ev) { ev.preventDefault(); var el = $('#m-' + x.dataset.jump);
+        if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 150, behavior: 'smooth' }); };
+    });
     bindCalEdit();
+  }
+
+  function renderCalendarBindMore(card) {
+    $('#calBody').querySelectorAll('[data-more]').forEach(function (x) {
+      x.onclick = function () { var k = x.dataset.more; st.calOpen[k] = !st.calOpen[k];
+        var sec = $('#m-' + k); var tmp = document.createElement('div'); tmp.innerHTML = card(k); sec.replaceWith(tmp.firstChild);
+        renderCalendarBindMore(card); };
+    });
   }
 
   function evRow(e) {
     var where = [e.place, /^[A-Z]{2,3}$/.test(e.country || '') && e.country !== 'GR' ? e.country : ''].filter(Boolean).join(', ');
-    var inner = '<span class="ev-when">' + esc(dateShort(e)) + '</span><span class="doc-main"><span class="doc-title">' + esc(e.name) + '</span>' +
-      (where ? '<span class="doc-sub">' + esc(where) + '</span>' : '') + '</span>';
+    var inner = '<span class="ev-when">' + esc(dateShort(e)) + '</span><span class="ev-name">' + esc(e.name) +
+      (where ? ' <small>' + esc(where) + '</small>' : '') + '</span>';
     var cls = 'doc-row ev ev-' + (e.category === 'gr' ? 'gr' : 'int') + (e.hidden ? ' ev-hidden' : '');
     var row = e.url ? '<a class="' + cls + '" href="' + esc(e.url) + '" target="_blank" rel="noopener">' + inner + '</a>' : '<div class="' + cls + '">' + inner + '</div>';
     if (!st.edit) return row;
