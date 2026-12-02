@@ -15,13 +15,15 @@
     supervisors: 'Supervisors'
   };
   var TYPE_ORDER = ['rules', 'casebook', 'guidelines', 'challenge', 'referees', 'competitions', 'supervisors'];
+  var SHORT = { rules: 'Κανονισμοί', casebook: 'Casebook', guidelines: 'Guidelines', challenge: 'Challenge / Video check',
+    referees: 'Διαιτησία', supervisors: 'Supervisors', competitions: 'Διοργανώσεις' };
   var SPORT_TYPES = { volley: ['rules', 'casebook', 'guidelines', 'challenge', 'referees'], beach: TYPE_ORDER };
   var CORE = { rules: 1, casebook: 1, guidelines: 1, challenge: 1 };
 
   var st = {
     sb: null, user: null, profile: null, docs: [], byId: {}, run: null,
     sport: lsGet('lib_sport') || 'beach', source: '', type: '', q: '', results: null, busy: false,
-    showOld: false, importDay: 0, events: null, calCat: '', calPast: false
+    showOld: false, importDay: 0, events: null, calMonth: '', calDay: '', calReg: '', edit: false
   };
   var CATS = { gr: 'Ελλάδα', cev: 'CEV', zonal: 'Ζωνικές', fivb: 'FIVB' };
   var CAT_COLORS = { gr: 'var(--c-eope)', cev: 'var(--c-cev)', zonal: 'var(--c-sydpeaaa)', fivb: 'var(--c-fivb)' };
@@ -136,6 +138,11 @@
     beach: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="16.5" cy="6.5" r="3"/><path d="M2 20c2.5-2 5-2 7.5 0s5 2 7.5 0 3.5-1.5 5-1M7 17 10 8"/></svg>',
     admin: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
     cal: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+    docs: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>',
+    next: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>',
+    trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+    eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+    eyeoff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3 3.9M6.6 6.6C3.8 8.4 2 12 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/></svg>',
     warn: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3 2 21h20L12 3z"/><path d="M12 10v5M12 18h.01"/></svg>'
   };
 
@@ -160,125 +167,113 @@
   function route() {
     if (!st.profile || !st.profile.approved) return;
     var parts = location.hash.replace(/^#\/?/, '').split('/').map(function (x) { try { return decodeURIComponent(x); } catch (e) { return x; } });
-    st.source = ''; st.type = ''; st.q = '';
-    var tab;
-    if (parts[0] === 'admin' && st.profile.is_admin) { tab = 'admin'; }
+    st.type = ''; st.q = '';
+    var isSp = function (x) { return x === 'volley' || x === 'beach'; };
+    var tab = 'docs';
+    if (parts[0] === 'admin' && st.profile.is_admin) tab = 'admin';
     else if (parts[0] === 'cal') {
       tab = 'cal';
-      if (parts[1] === 'volley' || parts[1] === 'beach') st.sport = parts[1];
-      st.calCat = CATS[parts[2]] ? parts[2] : '';
-    }
-    else if (parts[0] === 'search') {
-      tab = 'search';
-      if (parts[1] === 'volley' || parts[1] === 'beach') st.sport = parts[1];
+      if (isSp(parts[1])) st.sport = parts[1];
+      if (/^\d{4}-\d{2}$/.test(parts[2] || '')) { if (parts[2] !== st.calMonth) st.calDay = ''; st.calMonth = parts[2]; }
+    } else if (parts[0] === 'search') {                       // παλιές διευθύνσεις
+      if (isSp(parts[1])) st.sport = parts[1];
       st.q = parts.slice(2).join('/');
     } else {
-      if (parts[0] === 'volley' || parts[0] === 'beach') st.sport = parts[0];
-      tab = st.sport;
-      if (parts[1] === 'src' && SOURCES[parts[2]]) st.source = parts[2];
+      if (isSp(parts[0])) st.sport = parts[0];
+      if (parts[1] === 't' && TYPES[parts[2]]) st.type = parts[2];
+      if (parts[1] === 'q') st.q = parts.slice(2).join('/');
     }
+    if (!st.calMonth) st.calMonth = isoToday().slice(0, 7);
     lsSet('lib_sport', st.sport);
     renderTabs(tab);
     if (tab === 'admin') renderAdmin();
     else if (tab === 'cal') renderCalendar();
-    else if (tab === 'search') renderSearch();
-    else if (st.source) renderSource();
+    else if (st.q) renderSearch();
+    else if (st.type) renderType();
     else renderHome();
     window.scrollTo(0, 0);
   }
 
   function renderTabs(tab) {
-    var tabs = [['#/volley', 'volley', 'Volleyball'], ['#/beach', 'beach', 'Beach Volleyball'],
-                ['#/cal/' + st.sport, 'cal', 'Ημερολόγιο'], ['#/search/' + st.sport + '/', 'search', 'Αναζήτηση']];
+    var tabs = [['#/' + st.sport, 'docs', 'Έγγραφα'], ['#/cal/' + st.sport + '/' + st.calMonth, 'cal', 'Ημερολόγιο']];
     if (st.profile.is_admin) tabs.push(['#/admin', 'admin', 'Διαχείριση']);
     $('#libTabs').innerHTML = tabs.map(function (t) {
       return '<a href="' + t[0] + '" class="' + (t[1] === tab ? 'on' : '') + '">' + ICON[t[1]] + '<span>' + t[2] + '</span></a>';
     }).join('');
   }
 
+  // Volleyball | Beach Volleyball — πάντα πρώτο στη σελίδα
+  function sportSwitch(href) {
+    return '<nav class="seg" aria-label="Άθλημα">' + ['volley', 'beach'].map(function (sp) {
+      return '<a href="' + href(sp) + '" class="' + (sp === st.sport ? 'on' : '') + '">' + ICON[sp] + sportName(sp) + '</a>';
+    }).join('') + '</nav>';
+  }
+
   function inSport(d) { return d.sport === st.sport || d.sport === 'both'; }
   function inScope(d) { return inSport(d) && SPORT_TYPES[st.sport].indexOf(d.doc_type) >= 0; }
-  function visible(d) { return inScope(d) && (!st.source || d.source === st.source); }
   function current(list) { return list.filter(function (d) { return !isOld(d); }); }
-  function isFresh(d) { return daysAgo(d.updated_at) < 21 && new Date(d.updated_at).getTime() > st.importDay + 864e5; }
+  function srcRank(d) { var i = SOURCE_ORDER.indexOf(d.source); return i < 0 ? 99 : i; }
+  function byBest(a, b) { return ((b.year || 0) - (a.year || 0)) || (srcRank(a) - srcRank(b)) || a.title.localeCompare(b.title, 'el'); }
 
   function searchBox(q) {
     return '<form class="searchbox" id="libForm" role="search">' + ICON.search +
-      '<input id="libQ" type="search" enterkeyhint="search" autocomplete="off" placeholder="Αναζήτηση μέσα στα έγγραφα (π.χ. κλήρωση, αντένα)" value="' + esc(q || '') + '">' +
-      '<button class="btn" type="submit">Αναζήτηση</button></form>';
+      '<input id="libQ" type="search" enterkeyhint="search" autocomplete="off" placeholder="Αναζήτηση μέσα στα έγγραφα…" value="' + esc(q || '') + '">' +
+      (q ? '<a class="clear" href="#/' + st.sport + '" aria-label="Καθαρισμός">✕</a>' : '') + '</form>';
   }
   function bindSearchBox() {
     $('#libForm').onsubmit = function (e) {
       e.preventDefault();
       var q = $('#libQ').value.trim(); $('#libQ').blur();
-      if (q) go('#/search/' + st.sport + '/' + encodeURIComponent(q));
+      go(q ? '#/' + st.sport + '/q/' + encodeURIComponent(q) : '#/' + st.sport);
     };
   }
 
-  // Αρχική: πλακίδια ανά φορέα + πρόσφατα ενημερωμένα
+  // ------------------------------------------------------------------ έγγραφα
+  // Αρχική: τα 4 βασικά με ένα πάτημα + «Περισσότερα» ανά θέμα
   function renderHome() {
     var mine = current(st.docs.filter(inScope));
-    var html = '<h1>' + sportName(st.sport) + '</h1>' + searchBox() + '<div class="tiles">' +
-      SOURCE_ORDER.map(function (src) {
-        var list = mine.filter(function (d) { return d.source === src; });
-        if (!list.length) return '';
-        var last = list.map(function (d) { return d.updated_at || ''; }).sort().pop();
-        return '<a class="tile" style="--cc:' + SRC_COLORS[src] + '" href="#/' + st.sport + '/src/' + src + '">' +
-          '<span class="tile-name">' + SOURCES[src] + '</span>' +
-          '<span class="tile-count">' + list.length + ' έγγραφα</span>' +
-          '<span class="tile-date">Ενημερώθηκε ' + fmtDate(last) + '</span></a>';
-      }).join('') + '</div>';
-    var recent = mine.slice().sort(function (a, b) {
-      return (b.updated_at || '').localeCompare(a.updated_at || '') || ((b.year || 0) - (a.year || 0));
-    }).slice(0, 8);
-    if (recent.length) html += '<h2>Πρόσφατα ενημερωμένα</h2><div class="list">' + recent.map(function (d) { return docRow(d, true); }).join('') + '</div>';
-    if (st.run) html += '<p class="foot muted">Τελευταίος έλεγχος των site: ' + fmtDateTime(st.run.finished_at) + '</p>';
+    var html = sportSwitch(function (sp) { return '#/' + sp; }) + searchBox();
+    var core = ['rules', 'casebook', 'guidelines', 'challenge'].map(function (t) {
+      var list = mine.filter(function (d) { return d.doc_type === t; }).sort(byBest);
+      if (!list.length) return '';
+      var one = list.length === 1, d = list[0];
+      return '<a class="card" href="' + (one ? esc(d.url) + '" target="_blank" rel="noopener' : '#/' + st.sport + '/t/' + t) + '">' +
+        '<span class="card-t">' + SHORT[t] + '</span>' +
+        '<span class="card-s">' + (one ? esc(SOURCES[d.source]) + (d.year ? ' · ' + d.year : '') : list.length + ' έγγραφα') + '</span></a>';
+    }).join('');
+    if (core) html += '<div class="cards">' + core + '</div>';
+    var more = ['referees', 'supervisors', 'competitions'].filter(function (t) { return SPORT_TYPES[st.sport].indexOf(t) >= 0; }).map(function (t) {
+      var n = mine.filter(function (d) { return d.doc_type === t; }).length;
+      return n ? '<a class="nav-row" href="#/' + st.sport + '/t/' + t + '"><span>' + SHORT[t] + '</span><span class="n">' + n + '</span>' + ICON.next + '</a>' : '';
+    }).join('');
+    if (more) html += '<h2 class="sec">Περισσότερα</h2><div class="list">' + more + '</div>';
     app.innerHTML = html + footLinks();
     bindSearchBox(); bindFoot();
   }
 
-  // Ένας φορέας: κουμπιά ανά είδος, φίλτρο, ταξινόμηση
-  function renderSource() {
-    var src = st.source;
-    var all = st.docs.filter(visible);
-    var types = SPORT_TYPES[st.sport].filter(function (t) { return all.some(function (d) { return d.doc_type === t; }); });
-    var sel = { t: '', sort: 'type', f: '' };
-    app.innerHTML =
-      '<div class="page-head"><a class="back" href="#/' + st.sport + '" aria-label="Πίσω">' + ICON.back + '</a>' +
-        '<h1 style="color:' + SRC_COLORS[src] + '">' + SOURCES[src] + '</h1></div>' +
-      '<p class="muted sub">' + esc(SRC_FULL[src]) + ' · ' + sportName(st.sport) + '</p>' +
-      searchBox() +
-      '<div class="filters"><input id="libFlt" type="search" placeholder="Φίλτρο στους τίτλους" autocomplete="off">' +
-        '<select id="libSort"><option value="type">Ανά είδος</option><option value="year">Νεότερα πρώτα</option><option value="title">Αλφαβητικά</option></select></div>' +
-      (types.length > 1 ? '<div class="chips" id="libChips"><button class="on" data-t="">Όλα</button>' +
-        types.map(function (t) { return '<button data-t="' + t + '">' + TYPES[t] + '</button>'; }).join('') + '</div>' : '') +
-      '<div id="libList"></div>' + footLinks();
-    bindSearchBox(); bindFoot();
+  // Ένα θέμα: απλή λίστα, φίλτρο φορέα μόνο αν χρειάζεται
+  function renderType() {
+    var t = st.type;
+    var all = st.docs.filter(function (d) { return inScope(d) && d.doc_type === t; });
+    var sel = { src: '' };
+    app.innerHTML = sportSwitch(function (sp) { return '#/' + sp + '/t/' + t; }) +
+      '<div class="page-head"><a class="back" href="#/' + st.sport + '" aria-label="Πίσω">' + ICON.back + '</a><h1>' + SHORT[t] + '</h1></div>' +
+      '<div id="libSrc"></div><div id="libList"></div>' + editLink() + footLinks();
+    bindFoot(); bindEdit(renderType);
     var draw = function () {
-      var f = S.norm(sel.f);
-      var list = all.filter(function (d) { return (!sel.t || d.doc_type === sel.t) && (!f || S.norm(d.title).indexOf(f) >= 0); });
-      var old = list.filter(isOld), cur = st.showOld ? list : current(list);
-      var byTitle = function (a, b) { return a.title.localeCompare(b.title, 'el'); };
-      var byYear = function (a, b) { return ((b.year || 0) - (a.year || 0)) || byTitle(a, b); };
-      cur.sort(sel.sort === 'title' ? byTitle : byYear);
-      var html = '';
-      if (!cur.length) html = '<p class="muted center">' + (old.length ? 'Υπάρχουν μόνο παλαιότερες εκδόσεις — η νεότερη είναι σε άλλον φορέα.' : 'Δεν βρέθηκαν έγγραφα.') + '</p>';
-      else if (sel.sort === 'type' && !sel.t) {
-        html = SPORT_TYPES[st.sport].map(function (t) {
-          var g = cur.filter(function (d) { return d.doc_type === t; });
-          return g.length ? '<h3 class="group">' + TYPES[t] + '</h3><div class="list">' + g.map(function (d) { return docRow(d); }).join('') + '</div>' : '';
-        }).join('');
-      } else html = '<div class="list">' + cur.map(function (d) { return docRow(d); }).join('') + '</div>';
-      if (old.length) html += '<p class="center"><button type="button" class="btn ghost small" id="libOld">' +
+      var cur = current(all), old = all.filter(isOld);
+      var srcs = SOURCE_ORDER.filter(function (s) { return cur.some(function (d) { return d.source === s; }); });
+      $('#libSrc').innerHTML = srcs.length > 1 ? '<div class="chips">' + [''].concat(srcs).map(function (s) {
+        return '<button data-s="' + s + '" class="' + (sel.src === s ? 'on' : '') + '">' + (s ? SOURCES[s] : 'Όλοι') + '</button>';
+      }).join('') + '</div>' : '';
+      $('#libSrc').querySelectorAll('button').forEach(function (b) { b.onclick = function () { sel.src = b.dataset.s; draw(); }; });
+      var list = (st.showOld ? all : cur).filter(function (d) { return !sel.src || d.source === sel.src; }).sort(byBest);
+      var html = list.length ? '<div class="list">' + list.map(docRow).join('') + '</div>' : '<p class="muted center">Δεν υπάρχουν έγγραφα.</p>';
+      if (old.length) html += '<p class="center"><button type="button" class="linkbtn small" id="libOld">' +
         (st.showOld ? 'Απόκρυψη παλαιότερων εκδόσεων' : 'Εμφάνιση παλαιότερων εκδόσεων (' + old.length + ')') + '</button></p>';
       $('#libList').innerHTML = html;
       var b = $('#libOld'); if (b) b.onclick = function () { st.showOld = !st.showOld; draw(); };
     };
-    $('#libFlt').oninput = function () { sel.f = this.value.trim(); draw(); };
-    $('#libSort').onchange = function () { sel.sort = this.value; draw(); };
-    app.querySelectorAll('#libChips button').forEach(function (b) {
-      b.onclick = function () { sel.t = b.dataset.t; app.querySelectorAll('#libChips button').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
-    });
     draw();
   }
 
@@ -294,38 +289,31 @@
     return best;
   }
 
-  function docRow(d, showSource) {
-    var ext = (d.file_type || 'pdf').toLowerCase();
-    var meta = '';
-    if (showSource) meta += '<span class="chip" style="--cc:' + SRC_COLORS[d.source] + '">' + SOURCES[d.source] + '</span>';
-    if (d.year) meta += '<span>' + d.year + '</span>';
-    if (d.n_pages) meta += '<span>' + d.n_pages + ' σελ.</span>';
-    if (d.lang === 'el') meta += '<span>Ελληνικά</span>';
-    var badges = '';
-    if (isFresh(d)) badges += '<span class="badge">' + (new Date(d.first_seen).getTime() > st.importDay + 864e5 ? 'Νέο' : 'Ενημερώθηκε') + '</span>';
-    var nw = newerOf(d);
-    if (nw) badges += '<span class="badge warn">' + ICON.warn + 'Νεότερη έκδοση: ' + esc(SOURCES[nw.source]) + ' ' + nw.year + '</span>';
+
+  function docRow(d) {
+    var sub = [SOURCES[d.source], d.year, d.lang === 'el' ? 'Ελληνικά' : ''].filter(Boolean).join(' · ');
+    if (isOld(d)) sub += ' · παλαιότερη έκδοση';
     var row = '<a class="doc-row" href="' + esc(d.url) + '" target="_blank" rel="noopener">' +
-      '<span class="ext ext-' + esc(ext) + '">' + esc(ext.toUpperCase()) + '</span>' +
-      '<span class="doc-main"><span class="doc-title">' + esc(d.title) + '</span>' +
-      (meta ? '<span class="doc-meta">' + meta + '</span>' : '') + (badges ? '<span class="badges">' + badges + '</span>' : '') + '</span></a>';
-    if (!(st.profile && st.profile.is_admin)) return row;
-    return '<div class="doc-wrap">' + row + '<button type="button" class="rm" data-rm="' + esc(d.id) + '" title="Αφαίρεση από τη βιβλιοθήκη" aria-label="Αφαίρεση">' +
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></div>';
+      '<span class="doc-main"><span class="doc-title">' + esc(d.title) + '</span><span class="doc-sub">' + esc(sub) + '</span></span></a>';
+    if (!st.edit) return row;
+    return '<div class="doc-wrap">' + row + '<button type="button" class="rm" data-rm="' + esc(d.id) + '" title="Αφαίρεση από τη βιβλιοθήκη" aria-label="Αφαίρεση">' + ICON.trash + '</button></div>';
+  }
+
+  // Ο διαχειριστής βλέπει τα κουμπιά διαγραφής/απόκρυψης μόνο σε «Επεξεργασία»
+  function editLink() {
+    if (!st.profile.is_admin) return '';
+    return '<p class="center"><button type="button" class="linkbtn small" id="libEdit">' + (st.edit ? '✓ Τέλος επεξεργασίας' : '✎ Επεξεργασία') + '</button></p>';
+  }
+  function bindEdit(redraw) {
+    var b = $('#libEdit'); if (b) b.onclick = function () { st.edit = !st.edit; redraw(); };
   }
 
   // ------------------------------------------------------------------ αναζήτηση
   function renderSearch() {
-    app.innerHTML = '<h1>Αναζήτηση</h1>' + searchBox(st.q) +
-      '<div class="chips" id="libSp">' +
-        ['volley', 'beach'].map(function (sp) { return '<button data-sp="' + sp + '" class="' + (st.sport === sp ? 'on' : '') + '">' + sportName(sp) + '</button>'; }).join('') +
-      '</div><div id="libRes"></div>' + footLinks();
+    app.innerHTML = sportSwitch(function (sp) { return '#/' + sp + '/q/' + encodeURIComponent(st.q); }) +
+      searchBox(st.q) + '<div id="libRes"></div>' + footLinks();
     bindSearchBox(); bindFoot();
-    app.querySelectorAll('#libSp button').forEach(function (b) {
-      b.onclick = function () { st.sport = b.dataset.sp; go('#/search/' + st.sport + '/' + encodeURIComponent($('#libQ').value.trim())); };
-    });
-    if (st.q) doSearch();
-    else $('#libRes').innerHTML = '<p class="muted">Η αναζήτηση γίνεται μέσα στο κείμενο κάθε σελίδας, χωρίς τόνους, και βρίσκει και τις αγγλικές λέξεις (π.χ. «κλήρωση» → draw, coin toss). Για ακριβή φράση βάλε «εισαγωγικά».</p>';
+    doSearch();
   }
 
   async function doSearch() {
@@ -347,41 +335,29 @@
 
   function renderResults() {
     var box = $('#libRes'), res = st.results;
-    var groups = [], idx = {}, oldHits = {};
+    var groups = [], idx = {};
     res.rows.forEach(function (row) {
-      var d = st.byId[row.doc_id]; if (!d || !inScope(d)) return;
-      if (isOld(d)) { oldHits[d.id] = 1; if (!st.showOld) return; }
-      if (!(row.doc_id in idx)) { idx[row.doc_id] = groups.length; groups.push({ d: d, rows: [] }); }
-      var g = groups[idx[row.doc_id]];
-      if (g.rows.length < 2) g.rows.push(row);
+      var d = st.byId[row.doc_id]; if (!d || !inScope(d) || isOld(d)) return;
+      if (!(row.doc_id in idx)) { idx[row.doc_id] = groups.length; groups.push({ d: d, row: row }); }
     });
     var nq = S.words(st.q).map(S.stem);
-    var titleHits = st.docs.filter(function (d) {
-      if (!inScope(d) || d.id in idx || (!st.showOld && isOld(d))) return false;
+    var titleHits = current(st.docs.filter(function (d) {
+      if (!inScope(d) || d.id in idx) return false;
       var nt = S.norm(d.title);
       return nq.length && nq.every(function (w) { return nt.indexOf(w) >= 0; });
-    });
-    var nOld = Object.keys(oldHits).length;
-    var oldBtn = nOld ? '<p class="center"><button type="button" class="btn ghost small" id="libOld">' +
-      (st.showOld ? 'Απόκρυψη παλαιότερων εκδόσεων' : 'Και από παλαιότερες εκδόσεις (' + nOld + ')') + '</button></p>' : '';
+    }));
     if (!groups.length && !titleHits.length) {
-      box.innerHTML = '<p class="muted center">Δεν βρέθηκε τίποτα στο ' + sportName(st.sport) + '. Δοκίμασε άλλη λέξη ή την άλλη κατηγορία.</p>' + oldBtn;
-    } else {
-      var html = '<p class="muted">' + groups.length + ' έγγραφα' + (res.loose ? ' · με κάποιες από τις λέξεις' : '') + '</p>';
-      if (groups.length) html += '<div class="list">' + groups.map(function (g) {
-        var d = g.d;
-        return '<div class="hit"><a class="doc-title" href="' + esc(d.url) + '" target="_blank" rel="noopener">' + esc(d.title) + '</a>' +
-          '<div class="doc-meta"><span class="chip" style="--cc:' + SRC_COLORS[d.source] + '">' + SOURCES[d.source] + '</span>' +
-          (d.year ? '<span>' + d.year + '</span>' : '') + '<span>' + esc(TYPES[d.doc_type]) + '</span></div>' +
-          g.rows.map(function (row) {
-            return '<a class="snip" href="' + esc(pageUrl(d, row.page)) + '" target="_blank" rel="noopener">' +
-              '<span class="pg">σελ. ' + row.page + '</span><span>' + S.snippet(row.content, res.terms, 200) + '</span></a>';
-          }).join('') + '</div>';
-      }).join('') + '</div>';
-      if (titleHits.length) html += '<h2>Ταιριάζει ο τίτλος</h2><div class="list">' + titleHits.map(function (d) { return docRow(d, true); }).join('') + '</div>';
-      box.innerHTML = html + oldBtn;
+      box.innerHTML = '<p class="muted center">Δεν βρέθηκε τίποτα. Δοκίμασε άλλη λέξη.</p>';
+      return;
     }
-    var b = $('#libOld'); if (b) b.onclick = function () { st.showOld = !st.showOld; renderResults(); };
+    var html = '<div class="list">' + titleHits.map(docRow).join('') + groups.map(function (g) {
+      var d = g.d;
+      return '<a class="doc-row" href="' + esc(pageUrl(d, g.row.page)) + '" target="_blank" rel="noopener"><span class="doc-main">' +
+        '<span class="doc-title">' + esc(d.title) + '</span>' +
+        '<span class="doc-sub">' + esc(SOURCES[d.source]) + (d.year ? ' · ' + d.year : '') + ' · σελ. ' + g.row.page + '</span>' +
+        '<span class="snip">' + S.snippet(g.row.content, res.terms, 150) + '</span></span></a>';
+    }).join('') + '</div>';
+    box.innerHTML = html;
   }
 
   function pageUrl(d, page) {
@@ -400,7 +376,7 @@
   function bindFoot() { var b = $('#libOut'); if (b) b.onclick = function () { st.sb.auth.signOut(); }; }
   function renderFoot() {}
 
-  // ------------------------------------------------------------------ ημερολόγιο
+  // ------------------------------------------------------------------ ημερολόγιο (μηνιαίο)
   async function loadEvents() {
     if (st.events) return st.events;
     var all = [], from = 0;
@@ -424,118 +400,105 @@
     return dm(e.start_date) + ' – ' + dm(e.end_date) + '/' + e.end_date.slice(0, 4);
   }
 
+  function addMonth(ym, n) {
+    var y = +ym.slice(0, 4), m = +ym.slice(5, 7) - 1 + n;
+    y += Math.floor(m / 12); m = ((m % 12) + 12) % 12;
+    return y + '-' + (m < 9 ? '0' : '') + (m + 1);
+  }
+  function isSeason(e) { return e.sport === 'volley' && e.category === 'gr' && !e.end_date && e.source === 'eope'; }
+  var WD = ['Δ', 'Τ', 'Τ', 'Π', 'Π', 'Σ', 'Κ'];
+  var DAYNAME = ['Κυριακή', 'Δευτέρα', 'Τρίτη', 'Τετάρτη', 'Πέμπτη', 'Παρασκευή', 'Σάββατο'];
+  var MONTH_GEN = ['Ιανουαρίου', 'Φεβρουαρίου', 'Μαρτίου', 'Απριλίου', 'Μαΐου', 'Ιουνίου', 'Ιουλίου', 'Αυγούστου', 'Σεπτεμβρίου', 'Οκτωβρίου', 'Νοεμβρίου', 'Δεκεμβρίου'];
+
   async function renderCalendar() {
-    var sp = st.sport;
-    app.innerHTML = '<h1>Ημερολόγιο διοργανώσεων</h1>' +
-      '<div class="chips seg" id="calSp">' + ['volley', 'beach'].map(function (x) {
-        return '<a href="#/cal/' + x + (st.calCat ? '/' + st.calCat : '') + '" class="' + (x === sp ? 'on' : '') + '">' + sportName(x) + '</a>';
-      }).join('') + '</div><div id="calBody"><div class="lib-loading">Φόρτωση…</div></div>' + footLinks();
-    bindFoot();
+    var sp = st.sport, ym = st.calMonth;
+    app.innerHTML = sportSwitch(function (x) { return '#/cal/' + x + '/' + ym; }) +
+      '<div class="seg seg-sm" id="calReg">' + [['', 'Όλες'], ['gr', 'Ελλάδα'], ['int', 'Διεθνείς']].map(function (r) {
+        return '<button data-r="' + r[0] + '" class="' + (st.calReg === r[0] ? 'on' : '') + '">' + r[1] + '</button>';
+      }).join('') + '</div>' +
+      '<div class="cal-head"><a class="back" href="#/cal/' + sp + '/' + addMonth(ym, -1) + '" aria-label="Προηγούμενος μήνας">' + ICON.back + '</a>' +
+        '<h1>' + MONTHS[+ym.slice(5, 7) - 1] + ' ' + ym.slice(0, 4) + '</h1>' +
+        '<a class="back fwd" href="#/cal/' + sp + '/' + addMonth(ym, 1) + '" aria-label="Επόμενος μήνας">' + ICON.next + '</a></div>' +
+      '<div id="calBody"><div class="lib-loading">Φόρτωση…</div></div>' + editLink() + footLinks();
+    bindFoot(); bindEdit(renderCalendar);
+    app.querySelectorAll('#calReg button').forEach(function (b) {
+      b.onclick = function () { st.calReg = b.dataset.r; st.calDay = ''; renderCalendar(); };
+    });
     var evs;
     try { evs = await loadEvents(); }
     catch (err) { $('#calBody').innerHTML = '<div class="lib-card lib-warn">Σφάλμα: ' + esc(err.message || err) + '</div>'; return; }
-    if (sp !== st.sport || !$('#calBody')) return;
-    var mine = evs.filter(function (e) { return e.sport === sp; });
-    var counts = {}; mine.forEach(function (e) { counts[e.category] = (counts[e.category] || 0) + 1; });
-    var sel = { f: '' };
-    var html = '<div class="chips" id="calCats"><a href="#/cal/' + sp + '" class="' + (st.calCat ? '' : 'on') + '">Όλες</a>' +
-      ['gr', 'cev', 'zonal', 'fivb'].filter(function (c) { return counts[c]; }).map(function (c) {
-        return '<a href="#/cal/' + sp + '/' + c + '" class="' + (st.calCat === c ? 'on' : '') + '" style="--cc:' + CAT_COLORS[c] + '"><i class="dot"></i>' + CATS[c] + '</a>';
-      }).join('') + '</div>' +
-      '<div class="filters"><input id="calFlt" type="search" placeholder="Φίλτρο (όνομα, πόλη, χώρα…)" autocomplete="off"></div><div id="calList"></div>';
-    if (st.profile.is_admin) html += calAddForm(sp);
+    if (sp !== st.sport || ym !== st.calMonth || !$('#calBody')) return;
+
+    var mine = evs.filter(function (e) {
+      return e.sport === sp && (st.edit || !e.hidden) &&
+        (!st.calReg || (st.calReg === 'gr' ? e.category === 'gr' : e.category !== 'gr'));
+    });
+    var seasons = mine.filter(isSeason);
+    var dated = mine.filter(function (e) { return !isSeason(e) && e.start_date; });
+    var first = ym + '-01', last = ym + '-' + String(new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0).getDate()).padStart(2, '0');
+    var inMonth = dated.filter(function (e) { return e.start_date <= last && (e.end_date || e.start_date) >= first; });
+
+    // πλέγμα μήνα (Δευτέρα πρώτη)
+    var today = isoToday(), nDays = +last.slice(8), lead = (new Date(first + 'T12:00:00').getDay() + 6) % 7;
+    var g = '<div class="cal-grid">' + WD.map(function (w) { return '<span class="wd">' + w + '</span>'; }).join('');
+    for (var i = 0; i < lead; i++) g += '<span></span>';
+    for (var d = 1; d <= nDays; d++) {
+      var day = ym + '-' + (d < 10 ? '0' : '') + d;
+      var on = inMonth.filter(function (e) { return e.start_date <= day && (e.end_date || e.start_date) >= day; });
+      var cats = {}; on.forEach(function (e) { cats[e.category === 'gr' ? 'gr' : 'int'] = 1; });
+      g += '<button type="button" class="dc' + (on.length ? ' has' : '') + (day === today ? ' today' : '') + (day === st.calDay ? ' sel' : '') +
+        '" data-day="' + day + '"' + (on.length ? '' : ' disabled') + '><b>' + d + '</b><i>' +
+        Object.keys(cats).map(function (c) { return '<em class="dot-' + c + '"></em>'; }).join('') + '</i></button>';
+    }
+    g += '</div><div class="cal-legend"><span><em class="dot-gr"></em>Ελλάδα</span><span><em class="dot-int"></em>Διεθνείς</span></div>';
+
+    var list = st.calDay ? inMonth.filter(function (e) { return e.start_date <= st.calDay && (e.end_date || e.start_date) >= st.calDay; }) : inMonth;
+    var html = g;
+    if (st.calDay) {
+      var dt = new Date(st.calDay + 'T12:00:00');
+      html += '<div class="cal-day"><h2 class="sec">' + DAYNAME[dt.getDay()] + ' ' + dt.getDate() + ' ' + MONTH_GEN[dt.getMonth()] + '</h2>' +
+        '<button type="button" class="linkbtn small" id="calAll">Όλος ο μήνας</button></div>';
+    }
+    if (list.length) html += '<div class="list">' + list.map(evRow).join('') + '</div>';
+    else {
+      var nxt = dated.filter(function (e) { return e.start_date > last; })[0];
+      html += '<p class="muted center">Καμία διοργάνωση αυτόν τον μήνα.' +
+        (nxt ? '<br><a href="#/cal/' + sp + '/' + nxt.start_date.slice(0, 7) + '">Επόμενη: ' + esc(nxt.name) + ' (' + dm(nxt.start_date) + ') ›</a>' : '') + '</p>';
+    }
+    if (seasons.length) html += '<details class="seasons"><summary>Πρωταθλήματα ΕΟΠΕ (' + seasons.length + ')</summary><div class="list">' +
+      seasons.map(function (e) {
+        return '<a class="doc-row" href="' + esc(e.url || '#') + '" target="_blank" rel="noopener"><span class="doc-main"><span class="doc-title">' + esc(e.name) + '</span>' +
+          (e.start_date ? '<span class="doc-sub">Αγωνιστική ' + dm(e.start_date) + '</span>' : '') + '</span></a>';
+      }).join('') + '</div></details>';
     $('#calBody').innerHTML = html;
 
-    var draw = function () {
-      var today = isoToday(), f = S.norm(sel.f);
-      var list = mine.filter(function (e) {
-        return (!st.calCat || e.category === st.calCat) &&
-          (!f || S.norm([e.name, e.place, e.country, e.series].join(' ')).indexOf(f) >= 0);
-      });
-      var seasons = list.filter(function (e) { return e.sport === 'volley' && e.category === 'gr' && !e.end_date && e.source === 'eope'; });
-      var dated = list.filter(function (e) { return seasons.indexOf(e) < 0 && e.start_date; });
-      var past = dated.filter(function (e) { return (e.end_date || e.start_date) < today; }).reverse();
-      var next = dated.filter(function (e) { return (e.end_date || e.start_date) >= today; });
-      var out = '';
-      if (seasons.length) {
-        out += '<h3 class="group">Πρωταθλήματα σεζόν</h3><div class="list">' + seasons.map(function (e) {
-          return evRow(e, e.start_date ? 'Αγωνιστική ' + dm(e.start_date) : 'Σεζόν');
-        }).join('') + '</div>';
-      }
-      out += byMonth(next) || '<p class="muted">Δεν υπάρχουν προγραμματισμένες διοργανώσεις' + (f ? ' για το φίλτρο' : '') + '.</p>';
-      if (past.length) {
-        out += '<button class="btn ghost small" id="calPastBtn">' + (st.calPast ? 'Απόκρυψη' : 'Εμφάνιση') + ' προηγούμενων (' + past.length + ')</button>';
-        if (st.calPast) out += '<div class="cal-past">' + byMonth(past) + '</div>';
-      }
-      $('#calList').innerHTML = out;
-      var pb = $('#calPastBtn'); if (pb) pb.onclick = function () { st.calPast = !st.calPast; draw(); };
-    };
-    draw();
-    $('#calFlt').oninput = function () { sel.f = this.value.trim(); draw(); };
-    bindCalAdmin(sp);
-  }
-
-  function byMonth(list) {
-    var html = '', cur = '';
-    list.forEach(function (e) {
-      var k = e.start_date.slice(0, 7);
-      if (k !== cur) {
-        if (cur) html += '</div>';
-        cur = k;
-        html += '<h3 class="group">' + MONTHS[+k.slice(5, 7) - 1] + ' ' + k.slice(0, 4) + '</h3><div class="list">';
-      }
-      html += evRow(e);
+    $('#calBody').querySelectorAll('.dc.has').forEach(function (b) {
+      b.onclick = function () { st.calDay = st.calDay === b.dataset.day ? '' : b.dataset.day; renderCalendar(); };
     });
-    return html ? html + '</div>' : '';
+    var all = $('#calAll'); if (all) all.onclick = function () { st.calDay = ''; renderCalendar(); };
+    bindCalEdit();
   }
 
-  function evRow(e, dateLabel) {
-    var meta = '<span class="chip" style="--cc:' + CAT_COLORS[e.category] + '">' + CATS[e.category] + '</span>';
-    if (e.series && e.series !== e.name) meta += '<span>' + esc(e.series) + '</span>';
-    var where = [e.place, e.country].filter(Boolean).join(', ');
-    if (where) meta += '<span>' + esc(where) + '</span>';
-    if (GENDER[e.gender]) meta += '<span>' + GENDER[e.gender] + '</span>';
-    var box = e.start_date && !dateLabel
-      ? '<span class="ev-date" style="--cc:' + CAT_COLORS[e.category] + '"><b>' + +e.start_date.slice(8, 10) + '</b><small>' + MON_SHORT[+e.start_date.slice(5, 7) - 1] + '</small></span>'
-      : '<span class="ev-date" style="--cc:' + CAT_COLORS[e.category] + '"><small>' + (e.sport === 'volley' ? 'ΣΕΖΟΝ' : '—') + '</small></span>';
-    var inner = box + '<span class="doc-main"><span class="doc-title">' + esc(e.name) + '</span>' +
-      '<span class="doc-meta"><span class="ev-when">' + esc(dateLabel || dateRange(e)) + '</span>' + meta + '</span></span>';
-    var row = e.url
-      ? '<a class="doc-row ev' + (e.hidden ? ' ev-hidden' : '') + '" href="' + esc(e.url) + '" target="_blank" rel="noopener">' + inner + '</a>'
-      : '<div class="doc-row ev' + (e.hidden ? ' ev-hidden' : '') + '">' + inner + '</div>';
-    if (!(st.profile && st.profile.is_admin)) return row;
+  function evRow(e) {
+    var where = [e.place, /^[A-Z]{2,3}$/.test(e.country || '') && e.country !== 'GR' ? e.country : ''].filter(Boolean).join(', ');
+    var inner = '<span class="ev-when">' + esc(dateShort(e)) + '</span><span class="doc-main"><span class="doc-title">' + esc(e.name) + '</span>' +
+      (where ? '<span class="doc-sub">' + esc(where) + '</span>' : '') + '</span>';
+    var cls = 'doc-row ev ev-' + (e.category === 'gr' ? 'gr' : 'int') + (e.hidden ? ' ev-hidden' : '');
+    var row = e.url ? '<a class="' + cls + '" href="' + esc(e.url) + '" target="_blank" rel="noopener">' + inner + '</a>' : '<div class="' + cls + '">' + inner + '</div>';
+    if (!st.edit) return row;
     return '<div class="doc-wrap">' + row + '<button type="button" class="rm" data-evhide="' + esc(e.id) + '" title="' +
-      (e.hidden ? 'Επαναφορά' : 'Απόκρυψη') + '" aria-label="' + (e.hidden ? 'Επαναφορά' : 'Απόκρυψη') + '">' +
-      (e.hidden ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>'
-                : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3 3.9M6.6 6.6C3.8 8.4 2 12 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/></svg>') +
-      '</button>' + (e.source === 'manual' ? '<button type="button" class="rm" data-evdel="' + esc(e.id) + '" title="Διαγραφή" aria-label="Διαγραφή"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>' : '') + '</div>';
+      (e.hidden ? 'Εμφάνιση στους χρήστες' : 'Απόκρυψη από τους χρήστες') + '">' + (e.hidden ? ICON.eye : ICON.eyeoff) + '</button>' +
+      (e.source === 'manual' ? '<button type="button" class="rm" data-evdel="' + esc(e.id) + '" title="Διαγραφή">' + ICON.trash + '</button>' : '') + '</div>';
+  }
+  function dateShort(e) {
+    var a = e.start_date, b = e.end_date;
+    if (!b || b === a) return dm(a);
+    return a.slice(5, 7) === b.slice(5, 7) ? +a.slice(8, 10) + '–' + dm(b) : dm(a) + '–' + dm(b);
   }
 
-  function calAddForm(sp) {
-    return '<details class="lib-det cal-add"><summary>Προσθήκη διοργάνωσης</summary><form id="calAdd" class="cal-form">' +
-      '<input name="name" required placeholder="Όνομα διοργάνωσης">' +
-      '<select name="category">' + ['gr', 'cev', 'zonal', 'fivb'].map(function (c) { return '<option value="' + c + '">' + CATS[c] + '</option>'; }).join('') + '</select>' +
-      '<select name="gender"><option value="MW">Άνδρες & Γυναίκες</option><option value="M">Άνδρες</option><option value="W">Γυναίκες</option><option value="">—</option></select>' +
-      '<label>Από <input type="date" name="start_date" required></label><label>Έως <input type="date" name="end_date"></label>' +
-      '<input name="place" placeholder="Πόλη"><input name="country" placeholder="Χώρα" value="GR">' +
-      '<input name="series" placeholder="Σειρά / κατηγορία (προαιρετικό)"><input name="url" type="url" placeholder="Σύνδεσμος (προαιρετικό)">' +
-      '<button class="btn small" type="submit">Αποθήκευση (' + sportName(sp) + ')</button></form></details>';
-  }
-
-  function bindCalAdmin(sp) {
-    if (!st.profile.is_admin) return;
-    var f = $('#calAdd');
-    if (f) f.onsubmit = async function (ev) {
-      ev.preventDefault();
-      var o = { sport: sp, source: 'manual' };
-      new FormData(f).forEach(function (v, k) { v = String(v).trim(); o[k] = v || null; });
-      o.gender = o.gender || null;
-      o.id = 'manual-' + Date.now().toString(36);
-      var r = await st.sb.from('events').insert(o);
-      if (r.error) { toast('Σφάλμα: ' + r.error.message); return; }
-      st.events = null; toast('Προστέθηκε'); renderCalendar();
-    };
-    $('#calList').onclick = async function (ev) {
+  function bindCalEdit() {
+    if (!st.edit) return;
+    $('#calBody').onclick = async function (ev) {
       var h = ev.target.closest('[data-evhide]'), d = ev.target.closest('[data-evdel]');
       if (!h && !d) return;
       ev.preventDefault();
@@ -555,6 +518,29 @@
       if (r.error) { toast('Σφάλμα: ' + r.error.message); return; }
       toast(d ? 'Διαγράφηκε' : (e.hidden ? 'Κρύφτηκε από τους χρήστες' : 'Εμφανίζεται ξανά'));
       renderCalendar();
+    };
+  }
+
+  function calAddForm() {
+    return '<details class="lib-det cal-add"><summary>Προσθήκη διοργάνωσης στο ημερολόγιο</summary><form id="calAdd" class="cal-form">' +
+      '<input name="name" required placeholder="Όνομα διοργάνωσης">' +
+      '<select name="sport"><option value="beach">Beach Volleyball</option><option value="volley">Volleyball</option></select>' +
+      '<select name="category">' + ['gr', 'cev', 'zonal', 'fivb'].map(function (c) { return '<option value="' + c + '">' + CATS[c] + '</option>'; }).join('') + '</select>' +
+      '<label>Από <input type="date" name="start_date" required></label><label>Έως <input type="date" name="end_date"></label>' +
+      '<input name="place" placeholder="Πόλη"><input name="url" type="url" placeholder="Σύνδεσμος (προαιρετικό)">' +
+      '<button class="btn small" type="submit">Αποθήκευση</button></form></details>';
+  }
+  function bindCalAdd() {
+    var f = $('#calAdd');
+    if (f) f.onsubmit = async function (ev) {
+      ev.preventDefault();
+      var o = { source: 'manual', country: 'GR' };
+      new FormData(f).forEach(function (v, k) { v = String(v).trim(); o[k] = v || null; });
+      if (o.category !== 'gr') o.country = null;
+      o.id = 'manual-' + Date.now().toString(36);
+      var r = await st.sb.from('events').insert(o);
+      if (r.error) { toast('Σφάλμα: ' + r.error.message); return; }
+      st.events = null; f.reset(); toast('Προστέθηκε στο ημερολόγιο');
     };
   }
 
@@ -588,7 +574,7 @@
             '<span class="doc-meta"><span>' + esc(SOURCES[x.source] || x.source || '') + '</span><span>αφαιρέθηκε ' + fmtDate(x.created_at) + '</span></span></span>' +
             '<button type="button" class="btn ghost small" data-restore="' + esc(x.url) + '">Επαναφορά</button></div>';
         }).join('') + '</div><p class="lib-small">Όσα επαναφέρεις ξαναμπαίνουν με την επόμενη ενημέρωση (κάθε πρωί).</p>'
-      : '<p class="lib-small">Κανένα. Για να αφαιρέσεις ένα έγγραφο, πάτα το καλαθάκι δίπλα του στη λίστα.</p>');
+      : '<p class="lib-small">Κανένα. Για να αφαιρέσεις ένα έγγραφο, άνοιξε τη λίστα του και πάτα «✎ Επεξεργασία» στο κάτω μέρος.</p>');
 
     if (run) {
       html += '<h2>Τελευταίος έλεγχος site — ' + fmtDate(run.started_at) + (run.ok ? '' : ' <span class="lib-bad">(με σφάλματα)</span>') + '</h2>';
@@ -610,8 +596,10 @@
       if ((rep.errors || []).length) html += details('Σφάλματα (' + rep.errors.length + ')', rep.errors, 'error');
       html += '<p class="lib-small">Για να προσθέσεις ή να αφαιρέσεις κάτι, άλλαξε το <code>overrides.yaml</code> στο αποθετήριο του σεναρίου ενημέρωσης.</p>';
     }
+    html += '<h2>Ημερολόγιο</h2>' + calAddForm() + '<p class="lib-small">Για να κρύψεις μια διοργάνωση, άνοιξε το Ημερολόγιο και πάτα «✎ Επεξεργασία» στο κάτω μέρος.</p>';
     html += '</div>';
     body.innerHTML = html;
+    bindCalAdd();
     $('#libBack').onclick = function () { go('#/' + st.sport); };
     $('#libAuto').onchange = async function () {
       var v = this.checked, res = await st.sb.rpc('set_auto_approve', { v: v });

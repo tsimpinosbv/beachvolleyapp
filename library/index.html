@@ -97,23 +97,63 @@
   .chips a.on .dot{background:#fff;}
   .chips.seg{margin-bottom:2px;}
   .chips.seg a{font-weight:600;}
-  .ev{align-items:center;}
-  .ev-date{flex:none; width:46px; min-height:46px; border-radius:10px; display:flex; flex-direction:column; align-items:center; justify-content:center;
-    background:color-mix(in srgb,var(--cc) 10%,var(--surface)); color:var(--cc); border-left:4px solid var(--cc); line-height:1;}
-  .ev-date b{font:700 20px 'Barlow Condensed',Inter,sans-serif;}
-  .ev-date small{font:700 10.5px Inter,sans-serif; letter-spacing:.03em; margin-top:2px;}
-  .ev-when{font-weight:600; color:var(--ink);}
-  .ev-hidden{opacity:.45;}
-  .doc-wrap .rm + .rm{right:46px;}
-  .doc-wrap:has(.rm + .rm) .doc-row{padding-right:90px;}
-  .rm[data-evhide]{color:var(--muted,#667);}
-  .cal-past{opacity:.8;}
-  #calPastBtn{margin:14px 0 4px;}
   .cal-add{margin-top:18px;}
   .cal-form{display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:8px; padding:10px 0;}
   .cal-form input,.cal-form select{min-height:38px; border:1px solid var(--line); border-radius:9px; padding:0 9px; font:inherit; font-size:14px; background:var(--surface); color:var(--ink); width:100%; box-sizing:border-box;}
   .cal-form label{display:flex; align-items:center; gap:6px; font-size:13px;}
   .cal-form [name=name]{grid-column:1/-1;}
+
+  /* ---- απλοποιημένη εμφάνιση ---- */
+  .seg{display:flex; background:#e9e4d8; border-radius:12px; padding:4px; gap:4px; margin:4px 0 14px;}
+  .seg a,.seg button{flex:1; display:flex; align-items:center; justify-content:center; gap:7px; padding:9px 6px; border:0; border-radius:9px; background:transparent;
+    color:var(--muted); font:600 14.5px Inter,sans-serif; cursor:pointer; white-space:nowrap;}
+  .seg a.on,.seg button.on{background:var(--surface); color:var(--brand); box-shadow:0 1px 3px rgba(20,33,43,.12);}
+  .seg .ic{width:18px; height:18px;}
+  .seg-sm{max-width:360px; margin:0 auto 6px; padding:3px;}
+  .seg-sm button{padding:6px 4px; font-size:13px;}
+  .searchbox .clear{color:var(--muted); padding:6px 10px; font-size:15px;}
+  .cards{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:4px 0 6px;}
+  .card{display:flex; flex-direction:column; justify-content:space-between; gap:6px; min-height:92px; padding:14px; background:var(--surface);
+    border-radius:var(--radius); box-shadow:var(--shadow); color:var(--ink); border-left:5px solid var(--brand);}
+  .card:hover{background:color-mix(in srgb,var(--brand) 4%,var(--surface));}
+  .card-t{font:700 21px/1.1 "Barlow Condensed",sans-serif;}
+  .card-s{font-size:13px; color:var(--muted);}
+  h2.sec{font-size:15px; font-family:Inter,sans-serif; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; margin:22px 2px 8px;}
+  .nav-row{display:flex; align-items:center; gap:10px; padding:14px; color:var(--ink); font-weight:600; border-bottom:1px solid var(--line);}
+  .nav-row:last-child{border-bottom:0;}
+  .nav-row span:first-child{flex:1;}
+  .nav-row .n{color:var(--muted); font-weight:500; font-size:13.5px;}
+  .nav-row .ic{color:var(--muted); width:18px; height:18px;}
+  .doc-sub{font-size:12.5px; color:var(--muted);}
+  .doc-row .snip{display:block; padding:2px 0 0; font-size:13.5px; color:var(--ink); line-height:1.45;}
+  .linkbtn.small{font-size:13.5px; font-weight:600; padding:8px;}
+  .cal-head{display:flex; align-items:center; justify-content:space-between; margin:6px 0 4px;}
+  .cal-head h1{margin:0; font-size:26px;}
+  .cal-grid{display:grid; grid-template-columns:repeat(7,1fr); gap:4px; background:var(--surface); border-radius:var(--radius); box-shadow:var(--shadow); padding:10px 8px;}
+  .cal-grid .wd{text-align:center; font-size:11.5px; font-weight:700; color:var(--muted); padding-bottom:4px;}
+  .dc{aspect-ratio:1/1; max-height:56px; border:0; border-radius:10px; background:transparent; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
+    font:500 15px Inter,sans-serif; color:#a9a397; padding:0;}
+  .dc.has{color:var(--ink); background:#f6f2ea; cursor:pointer; font-weight:700;}
+  .dc.has:hover{background:#ece6da;}
+  .dc.today b{color:var(--brand); text-decoration:underline; text-underline-offset:3px;}
+  .dc.sel{background:var(--brand) !important; color:#fff;}
+  .dc.sel b{color:#fff;}
+  .dc i{display:flex; gap:3px; height:6px;}
+  .dc em,.cal-legend em{display:inline-block; width:6px; height:6px; border-radius:50%;}
+  .dot-gr{background:var(--c-eope);} .dot-int{background:var(--c-fivb);}
+  .dc.sel em{background:#fff;}
+  .cal-legend{display:flex; justify-content:center; gap:16px; font-size:12px; color:var(--muted); margin:8px 0 14px;}
+  .cal-legend em{margin-right:5px;}
+  .cal-day{display:flex; align-items:baseline; justify-content:space-between;}
+  .cal-day h2.sec{margin:6px 2px 8px;}
+  .ev{align-items:center;}
+  .ev-when{flex:none; min-width:62px; font:700 15px "Barlow Condensed",Inter,sans-serif; color:var(--c-fivb);}
+  .ev-gr .ev-when{color:var(--c-eope);}
+  .ev-hidden{opacity:.45;}
+  .doc-wrap .rm + .rm{right:46px;}
+  .doc-wrap:has(.rm + .rm) .doc-row{padding-right:90px;}
+  .seasons{margin-top:16px;}
+  .seasons summary{cursor:pointer; font-weight:600; color:var(--brand); padding:8px 2px;}
   .chip{display:inline-block; font-size:11px; font-weight:700; padding:2px 7px; border-radius:99px; color:var(--cc,var(--brand));
         background:color-mix(in srgb,var(--cc,var(--brand)) 13%,transparent); white-space:nowrap;}
   .badges{display:flex; flex-wrap:wrap; gap:6px;}
@@ -162,7 +202,7 @@
             padding:10px 16px; border-radius:10px; font-size:14px; transition:.2s; pointer-events:none;}
   #libToast.show{opacity:1; transform:translateX(-50%);}
 </style>
-<link rel="stylesheet" href="../ui.css?v=44">
+<link rel="stylesheet" href="../ui.css?v=45">
 </head>
 <body>
 <nav class="bv-topbar" aria-label="Πλοήγηση"><a class="bv-home" href="../index.html" aria-label="Αρχική" title="Αρχική"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9v11h13V9"/><path d="M10 20v-6h4v6"/></svg></a><a class="bv-brand" href="../index.html"><img src="../icons/logo.png" alt="">Supervisor Tools</a></nav>
@@ -172,10 +212,10 @@
 </main>
 <div id="libToast" role="status" aria-live="polite"></div>
 
-<script src="vendor/supabase.js?v=44"></script>
-<script src="config.js?v=44"></script>
-<script src="synonyms.js?v=44"></script>
-<script src="search.js?v=44"></script>
-<script src="library.js?v=44"></script>
+<script src="vendor/supabase.js?v=45"></script>
+<script src="config.js?v=45"></script>
+<script src="synonyms.js?v=45"></script>
+<script src="search.js?v=45"></script>
+<script src="library.js?v=45"></script>
 </body>
 </html>
