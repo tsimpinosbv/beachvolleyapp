@@ -152,6 +152,16 @@
   .ev-hidden{opacity:.45;}
   .doc-wrap .rm + .rm{right:46px;}
   .doc-wrap:has(.rm + .rm) .doc-row{padding-right:90px;}
+  .mcards{display:grid; grid-template-columns:1fr; gap:14px;}
+  @media (min-width:760px){ .mcards{grid-template-columns:1fr 1fr; align-items:start;} }
+  .mcard{background:var(--surface); border-radius:var(--radius); box-shadow:var(--shadow); overflow:hidden;}
+  .mcard header{display:flex; align-items:center; justify-content:space-between; padding:12px 14px; background:var(--brand); color:#fff;}
+  .mcard h2{margin:0; font-size:22px; color:#fff;}
+  .mcard h2 span{font-weight:600; opacity:.75;}
+  .mcard .cnt{font:700 13px Inter,sans-serif; background:rgba(255,255,255,.2); border-radius:99px; padding:2px 9px;}
+  .mcard.past{opacity:.7;} .mcard.past header{background:#7d8a93;}
+  .mcard .doc-row,.mcard .doc-wrap{border-bottom:1px solid var(--line);}
+  .mcard .mlist > :last-child{border-bottom:0;}
   .seasons{margin-top:16px;}
   .seasons summary{cursor:pointer; font-weight:600; color:var(--brand); padding:8px 2px;}
   .chip{display:inline-block; font-size:11px; font-weight:700; padding:2px 7px; border-radius:99px; color:var(--cc,var(--brand));
@@ -202,7 +212,7 @@
             padding:10px 16px; border-radius:10px; font-size:14px; transition:.2s; pointer-events:none;}
   #libToast.show{opacity:1; transform:translateX(-50%);}
 </style>
-<link rel="stylesheet" href="../ui.css?v=45">
+<link rel="stylesheet" href="../ui.css?v=46">
 </head>
 <body>
 <nav class="bv-topbar" aria-label="Πλοήγηση"><a class="bv-home" href="../index.html" aria-label="Αρχική" title="Αρχική"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9v11h13V9"/><path d="M10 20v-6h4v6"/></svg></a><a class="bv-brand" href="../index.html"><img src="../icons/logo.png" alt="">Supervisor Tools</a></nav>
@@ -212,10 +222,10 @@
 </main>
 <div id="libToast" role="status" aria-live="polite"></div>
 
-<script src="vendor/supabase.js?v=45"></script>
-<script src="config.js?v=45"></script>
-<script src="synonyms.js?v=45"></script>
-<script src="search.js?v=45"></script>
-<script src="library.js?v=45"></script>
+<script src="vendor/supabase.js?v=46"></script>
+<script src="config.js?v=46"></script>
+<script src="synonyms.js?v=46"></script>
+<script src="search.js?v=46"></script>
+<script src="library.js?v=46"></script>
 </body>
 </html>

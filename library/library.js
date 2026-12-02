@@ -23,7 +23,7 @@
   var st = {
     sb: null, user: null, profile: null, docs: [], byId: {}, run: null,
     sport: lsGet('lib_sport') || 'beach', source: '', type: '', q: '', results: null, busy: false,
-    showOld: false, importDay: 0, events: null, calMonth: '', calDay: '', calReg: '', edit: false
+    showOld: false, importDay: 0, events: null, calMonth: '', calDay: '', calReg: '', edit: false, calPast: false
   };
   var CATS = { gr: 'Ελλάδα', cev: 'CEV', zonal: 'Ζωνικές', fivb: 'FIVB' };
   var CAT_COLORS = { gr: 'var(--c-eope)', cev: 'var(--c-cev)', zonal: 'var(--c-sydpeaaa)', fivb: 'var(--c-fivb)' };
@@ -195,7 +195,7 @@
   }
 
   function renderTabs(tab) {
-    var tabs = [['#/' + st.sport, 'docs', 'Έγγραφα'], ['#/cal/' + st.sport + '/' + st.calMonth, 'cal', 'Ημερολόγιο']];
+    var tabs = [['#/' + st.sport, 'docs', 'Έγγραφα'], ['#/cal/' + st.sport, 'cal', 'Ημερολόγιο']];
     if (st.profile.is_admin) tabs.push(['#/admin', 'admin', 'Διαχείριση']);
     $('#libTabs').innerHTML = tabs.map(function (t) {
       return '<a href="' + t[0] + '" class="' + (t[1] === tab ? 'on' : '') + '">' + ICON[t[1]] + '<span>' + t[2] + '</span></a>';
@@ -410,24 +410,22 @@
   var DAYNAME = ['Κυριακή', 'Δευτέρα', 'Τρίτη', 'Τετάρτη', 'Πέμπτη', 'Παρασκευή', 'Σάββατο'];
   var MONTH_GEN = ['Ιανουαρίου', 'Φεβρουαρίου', 'Μαρτίου', 'Απριλίου', 'Μαΐου', 'Ιουνίου', 'Ιουλίου', 'Αυγούστου', 'Σεπτεμβρίου', 'Οκτωβρίου', 'Νοεμβρίου', 'Δεκεμβρίου'];
 
+  // Κάρτες ανά μήνα: από τον τρέχοντα μήνα και μετά (οι προηγούμενοι με κουμπί)
   async function renderCalendar() {
-    var sp = st.sport, ym = st.calMonth;
-    app.innerHTML = sportSwitch(function (x) { return '#/cal/' + x + '/' + ym; }) +
+    var sp = st.sport;
+    app.innerHTML = sportSwitch(function (x) { return '#/cal/' + x; }) +
       '<div class="seg seg-sm" id="calReg">' + [['', 'Όλες'], ['gr', 'Ελλάδα'], ['int', 'Διεθνείς']].map(function (r) {
         return '<button data-r="' + r[0] + '" class="' + (st.calReg === r[0] ? 'on' : '') + '">' + r[1] + '</button>';
       }).join('') + '</div>' +
-      '<div class="cal-head"><a class="back" href="#/cal/' + sp + '/' + addMonth(ym, -1) + '" aria-label="Προηγούμενος μήνας">' + ICON.back + '</a>' +
-        '<h1>' + MONTHS[+ym.slice(5, 7) - 1] + ' ' + ym.slice(0, 4) + '</h1>' +
-        '<a class="back fwd" href="#/cal/' + sp + '/' + addMonth(ym, 1) + '" aria-label="Επόμενος μήνας">' + ICON.next + '</a></div>' +
       '<div id="calBody"><div class="lib-loading">Φόρτωση…</div></div>' + editLink() + footLinks();
     bindFoot(); bindEdit(renderCalendar);
     app.querySelectorAll('#calReg button').forEach(function (b) {
-      b.onclick = function () { st.calReg = b.dataset.r; st.calDay = ''; renderCalendar(); };
+      b.onclick = function () { st.calReg = b.dataset.r; renderCalendar(); };
     });
     var evs;
     try { evs = await loadEvents(); }
     catch (err) { $('#calBody').innerHTML = '<div class="lib-card lib-warn">Σφάλμα: ' + esc(err.message || err) + '</div>'; return; }
-    if (sp !== st.sport || ym !== st.calMonth || !$('#calBody')) return;
+    if (sp !== st.sport || !$('#calBody')) return;
 
     var mine = evs.filter(function (e) {
       return e.sport === sp && (st.edit || !e.hidden) &&
@@ -435,47 +433,30 @@
     });
     var seasons = mine.filter(isSeason);
     var dated = mine.filter(function (e) { return !isSeason(e) && e.start_date; });
-    var first = ym + '-01', last = ym + '-' + String(new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0).getDate()).padStart(2, '0');
-    var inMonth = dated.filter(function (e) { return e.start_date <= last && (e.end_date || e.start_date) >= first; });
-
-    // πλέγμα μήνα (Δευτέρα πρώτη)
-    var today = isoToday(), nDays = +last.slice(8), lead = (new Date(first + 'T12:00:00').getDay() + 6) % 7;
-    var g = '<div class="cal-grid">' + WD.map(function (w) { return '<span class="wd">' + w + '</span>'; }).join('');
-    for (var i = 0; i < lead; i++) g += '<span></span>';
-    for (var d = 1; d <= nDays; d++) {
-      var day = ym + '-' + (d < 10 ? '0' : '') + d;
-      var on = inMonth.filter(function (e) { return e.start_date <= day && (e.end_date || e.start_date) >= day; });
-      var cats = {}; on.forEach(function (e) { cats[e.category === 'gr' ? 'gr' : 'int'] = 1; });
-      g += '<button type="button" class="dc' + (on.length ? ' has' : '') + (day === today ? ' today' : '') + (day === st.calDay ? ' sel' : '') +
-        '" data-day="' + day + '"' + (on.length ? '' : ' disabled') + '><b>' + d + '</b><i>' +
-        Object.keys(cats).map(function (c) { return '<em class="dot-' + c + '"></em>'; }).join('') + '</i></button>';
-    }
-    g += '</div><div class="cal-legend"><span><em class="dot-gr"></em>Ελλάδα</span><span><em class="dot-int"></em>Διεθνείς</span></div>';
-
-    var list = st.calDay ? inMonth.filter(function (e) { return e.start_date <= st.calDay && (e.end_date || e.start_date) >= st.calDay; }) : inMonth;
-    var html = g;
-    if (st.calDay) {
-      var dt = new Date(st.calDay + 'T12:00:00');
-      html += '<div class="cal-day"><h2 class="sec">' + DAYNAME[dt.getDay()] + ' ' + dt.getDate() + ' ' + MONTH_GEN[dt.getMonth()] + '</h2>' +
-        '<button type="button" class="linkbtn small" id="calAll">Όλος ο μήνας</button></div>';
-    }
-    if (list.length) html += '<div class="list">' + list.map(evRow).join('') + '</div>';
-    else {
-      var nxt = dated.filter(function (e) { return e.start_date > last; })[0];
-      html += '<p class="muted center">Καμία διοργάνωση αυτόν τον μήνα.' +
-        (nxt ? '<br><a href="#/cal/' + sp + '/' + nxt.start_date.slice(0, 7) + '">Επόμενη: ' + esc(nxt.name) + ' (' + dm(nxt.start_date) + ') ›</a>' : '') + '</p>';
-    }
+    var nowYm = isoToday().slice(0, 7);
+    var months = {};
+    dated.forEach(function (e) { (months[e.start_date.slice(0, 7)] = months[e.start_date.slice(0, 7)] || []).push(e); });
+    var keys = Object.keys(months).sort();
+    var past = keys.filter(function (k) { return k < nowYm; }), next = keys.filter(function (k) { return k >= nowYm; });
+    var card = function (k) {
+      var list = months[k];
+      return '<section class="mcard' + (k < nowYm ? ' past' : '') + (k === nowYm ? ' now' : '') + '"><header><h2>' + MONTHS[+k.slice(5, 7) - 1] +
+        ' <span>' + k.slice(0, 4) + '</span></h2><span class="cnt">' + list.length + '</span></header>' +
+        '<div class="mlist">' + list.map(evRow).join('') + '</div></section>';
+    };
+    var html = '';
+    if (past.length) html += '<p class="center"><button type="button" class="linkbtn small" id="calPastBtn">' +
+      (st.calPast ? 'Απόκρυψη προηγούμενων μηνών' : 'Προηγούμενοι μήνες (' + past.length + ')') + '</button></p>';
+    var shown = (st.calPast ? past : []).concat(next);
+    html += shown.length ? '<div class="mcards">' + shown.map(card).join('') + '</div>'
+                         : '<p class="muted center">Δεν υπάρχουν προγραμματισμένες διοργανώσεις.</p>';
     if (seasons.length) html += '<details class="seasons"><summary>Πρωταθλήματα ΕΟΠΕ (' + seasons.length + ')</summary><div class="list">' +
       seasons.map(function (e) {
         return '<a class="doc-row" href="' + esc(e.url || '#') + '" target="_blank" rel="noopener"><span class="doc-main"><span class="doc-title">' + esc(e.name) + '</span>' +
           (e.start_date ? '<span class="doc-sub">Αγωνιστική ' + dm(e.start_date) + '</span>' : '') + '</span></a>';
       }).join('') + '</div></details>';
     $('#calBody').innerHTML = html;
-
-    $('#calBody').querySelectorAll('.dc.has').forEach(function (b) {
-      b.onclick = function () { st.calDay = st.calDay === b.dataset.day ? '' : b.dataset.day; renderCalendar(); };
-    });
-    var all = $('#calAll'); if (all) all.onclick = function () { st.calDay = ''; renderCalendar(); };
+    var pb = $('#calPastBtn'); if (pb) pb.onclick = function () { st.calPast = !st.calPast; renderCalendar(); };
     bindCalEdit();
   }
 
