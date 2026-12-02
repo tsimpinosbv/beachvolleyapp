@@ -21,8 +21,13 @@
   var st = {
     sb: null, user: null, profile: null, docs: [], byId: {}, run: null,
     sport: lsGet('lib_sport') || 'beach', source: '', type: '', q: '', results: null, busy: false,
-    showOld: false, importDay: 0
+    showOld: false, importDay: 0, events: null, calCat: '', calPast: false
   };
+  var CATS = { gr: 'Ελλάδα', cev: 'CEV', zonal: 'Ζωνικές', fivb: 'FIVB' };
+  var CAT_COLORS = { gr: 'var(--c-eope)', cev: 'var(--c-cev)', zonal: 'var(--c-sydpeaaa)', fivb: 'var(--c-fivb)' };
+  var GENDER = { M: 'Άνδρες', W: 'Γυναίκες', MW: 'Άνδρες & Γυναίκες' };
+  var MONTHS = ['Ιανουάριος', 'Φεβρουάριος', 'Μάρτιος', 'Απρίλιος', 'Μάιος', 'Ιούνιος', 'Ιούλιος', 'Αύγουστος', 'Σεπτέμβριος', 'Οκτώβριος', 'Νοέμβριος', 'Δεκέμβριος'];
+  var MON_SHORT = ['ΙΑΝ', 'ΦΕΒ', 'ΜΑΡ', 'ΑΠΡ', 'ΜΑΪ', 'ΙΟΥΝ', 'ΙΟΥΛ', 'ΑΥΓ', 'ΣΕΠ', 'ΟΚΤ', 'ΝΟΕ', 'ΔΕΚ'];
   var syn = S.prepareSynonyms(window.LIB_SYNONYMS || []);
   var app = $('#libApp');
 
@@ -130,6 +135,7 @@
     volley: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18M3.5 9.5c5 1 10 4 12 10M20.5 9.5c-5 1-8.5 5-8.5 11.5"/></svg>',
     beach: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="16.5" cy="6.5" r="3"/><path d="M2 20c2.5-2 5-2 7.5 0s5 2 7.5 0 3.5-1.5 5-1M7 17 10 8"/></svg>',
     admin: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
+    cal: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
     warn: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3 2 21h20L12 3z"/><path d="M12 10v5M12 18h.01"/></svg>'
   };
 
@@ -157,6 +163,11 @@
     st.source = ''; st.type = ''; st.q = '';
     var tab;
     if (parts[0] === 'admin' && st.profile.is_admin) { tab = 'admin'; }
+    else if (parts[0] === 'cal') {
+      tab = 'cal';
+      if (parts[1] === 'volley' || parts[1] === 'beach') st.sport = parts[1];
+      st.calCat = CATS[parts[2]] ? parts[2] : '';
+    }
     else if (parts[0] === 'search') {
       tab = 'search';
       if (parts[1] === 'volley' || parts[1] === 'beach') st.sport = parts[1];
@@ -169,6 +180,7 @@
     lsSet('lib_sport', st.sport);
     renderTabs(tab);
     if (tab === 'admin') renderAdmin();
+    else if (tab === 'cal') renderCalendar();
     else if (tab === 'search') renderSearch();
     else if (st.source) renderSource();
     else renderHome();
@@ -177,7 +189,7 @@
 
   function renderTabs(tab) {
     var tabs = [['#/volley', 'volley', 'Volleyball'], ['#/beach', 'beach', 'Beach Volleyball'],
-                ['#/search/' + st.sport + '/', 'search', 'Αναζήτηση']];
+                ['#/cal/' + st.sport, 'cal', 'Ημερολόγιο'], ['#/search/' + st.sport + '/', 'search', 'Αναζήτηση']];
     if (st.profile.is_admin) tabs.push(['#/admin', 'admin', 'Διαχείριση']);
     $('#libTabs').innerHTML = tabs.map(function (t) {
       return '<a href="' + t[0] + '" class="' + (t[1] === tab ? 'on' : '') + '">' + ICON[t[1]] + '<span>' + t[2] + '</span></a>';
@@ -388,6 +400,164 @@
   function bindFoot() { var b = $('#libOut'); if (b) b.onclick = function () { st.sb.auth.signOut(); }; }
   function renderFoot() {}
 
+  // ------------------------------------------------------------------ ημερολόγιο
+  async function loadEvents() {
+    if (st.events) return st.events;
+    var all = [], from = 0;
+    for (;;) {
+      var r = await st.sb.from('events').select('id,sport,category,series,name,place,country,start_date,end_date,gender,url,source,hidden')
+        .order('start_date', { ascending: true, nullsFirst: false }).range(from, from + 999);
+      if (r.error) throw r.error;
+      all = all.concat(r.data || []);
+      if (!r.data || r.data.length < 1000) break;
+      from += 1000;
+    }
+    all.sort(function (x, y) { return (x.start_date || '9999').localeCompare(y.start_date || '9999') || x.name.localeCompare(y.name); });
+    st.events = all;
+    return all;
+  }
+  function isoToday() { var d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); }
+  function dm(s) { return s ? +s.slice(8, 10) + '/' + +s.slice(5, 7) : ''; }
+  function dateRange(e) {
+    if (!e.start_date) return '';
+    if (!e.end_date || e.end_date === e.start_date) return dm(e.start_date) + '/' + e.start_date.slice(0, 4);
+    return dm(e.start_date) + ' – ' + dm(e.end_date) + '/' + e.end_date.slice(0, 4);
+  }
+
+  async function renderCalendar() {
+    var sp = st.sport;
+    app.innerHTML = '<h1>Ημερολόγιο διοργανώσεων</h1>' +
+      '<div class="chips seg" id="calSp">' + ['volley', 'beach'].map(function (x) {
+        return '<a href="#/cal/' + x + (st.calCat ? '/' + st.calCat : '') + '" class="' + (x === sp ? 'on' : '') + '">' + sportName(x) + '</a>';
+      }).join('') + '</div><div id="calBody"><div class="lib-loading">Φόρτωση…</div></div>' + footLinks();
+    bindFoot();
+    var evs;
+    try { evs = await loadEvents(); }
+    catch (err) { $('#calBody').innerHTML = '<div class="lib-card lib-warn">Σφάλμα: ' + esc(err.message || err) + '</div>'; return; }
+    if (sp !== st.sport || !$('#calBody')) return;
+    var mine = evs.filter(function (e) { return e.sport === sp; });
+    var counts = {}; mine.forEach(function (e) { counts[e.category] = (counts[e.category] || 0) + 1; });
+    var sel = { f: '' };
+    var html = '<div class="chips" id="calCats"><a href="#/cal/' + sp + '" class="' + (st.calCat ? '' : 'on') + '">Όλες</a>' +
+      ['gr', 'cev', 'zonal', 'fivb'].filter(function (c) { return counts[c]; }).map(function (c) {
+        return '<a href="#/cal/' + sp + '/' + c + '" class="' + (st.calCat === c ? 'on' : '') + '" style="--cc:' + CAT_COLORS[c] + '"><i class="dot"></i>' + CATS[c] + '</a>';
+      }).join('') + '</div>' +
+      '<div class="filters"><input id="calFlt" type="search" placeholder="Φίλτρο (όνομα, πόλη, χώρα…)" autocomplete="off"></div><div id="calList"></div>';
+    if (st.profile.is_admin) html += calAddForm(sp);
+    $('#calBody').innerHTML = html;
+
+    var draw = function () {
+      var today = isoToday(), f = S.norm(sel.f);
+      var list = mine.filter(function (e) {
+        return (!st.calCat || e.category === st.calCat) &&
+          (!f || S.norm([e.name, e.place, e.country, e.series].join(' ')).indexOf(f) >= 0);
+      });
+      var seasons = list.filter(function (e) { return e.sport === 'volley' && e.category === 'gr' && !e.end_date && e.source === 'eope'; });
+      var dated = list.filter(function (e) { return seasons.indexOf(e) < 0 && e.start_date; });
+      var past = dated.filter(function (e) { return (e.end_date || e.start_date) < today; }).reverse();
+      var next = dated.filter(function (e) { return (e.end_date || e.start_date) >= today; });
+      var out = '';
+      if (seasons.length) {
+        out += '<h3 class="group">Πρωταθλήματα σεζόν</h3><div class="list">' + seasons.map(function (e) {
+          return evRow(e, e.start_date ? 'Αγωνιστική ' + dm(e.start_date) : 'Σεζόν');
+        }).join('') + '</div>';
+      }
+      out += byMonth(next) || '<p class="muted">Δεν υπάρχουν προγραμματισμένες διοργανώσεις' + (f ? ' για το φίλτρο' : '') + '.</p>';
+      if (past.length) {
+        out += '<button class="btn ghost small" id="calPastBtn">' + (st.calPast ? 'Απόκρυψη' : 'Εμφάνιση') + ' προηγούμενων (' + past.length + ')</button>';
+        if (st.calPast) out += '<div class="cal-past">' + byMonth(past) + '</div>';
+      }
+      $('#calList').innerHTML = out;
+      var pb = $('#calPastBtn'); if (pb) pb.onclick = function () { st.calPast = !st.calPast; draw(); };
+    };
+    draw();
+    $('#calFlt').oninput = function () { sel.f = this.value.trim(); draw(); };
+    bindCalAdmin(sp);
+  }
+
+  function byMonth(list) {
+    var html = '', cur = '';
+    list.forEach(function (e) {
+      var k = e.start_date.slice(0, 7);
+      if (k !== cur) {
+        if (cur) html += '</div>';
+        cur = k;
+        html += '<h3 class="group">' + MONTHS[+k.slice(5, 7) - 1] + ' ' + k.slice(0, 4) + '</h3><div class="list">';
+      }
+      html += evRow(e);
+    });
+    return html ? html + '</div>' : '';
+  }
+
+  function evRow(e, dateLabel) {
+    var meta = '<span class="chip" style="--cc:' + CAT_COLORS[e.category] + '">' + CATS[e.category] + '</span>';
+    if (e.series && e.series !== e.name) meta += '<span>' + esc(e.series) + '</span>';
+    var where = [e.place, e.country].filter(Boolean).join(', ');
+    if (where) meta += '<span>' + esc(where) + '</span>';
+    if (GENDER[e.gender]) meta += '<span>' + GENDER[e.gender] + '</span>';
+    var box = e.start_date && !dateLabel
+      ? '<span class="ev-date" style="--cc:' + CAT_COLORS[e.category] + '"><b>' + +e.start_date.slice(8, 10) + '</b><small>' + MON_SHORT[+e.start_date.slice(5, 7) - 1] + '</small></span>'
+      : '<span class="ev-date" style="--cc:' + CAT_COLORS[e.category] + '"><small>' + (e.sport === 'volley' ? 'ΣΕΖΟΝ' : '—') + '</small></span>';
+    var inner = box + '<span class="doc-main"><span class="doc-title">' + esc(e.name) + '</span>' +
+      '<span class="doc-meta"><span class="ev-when">' + esc(dateLabel || dateRange(e)) + '</span>' + meta + '</span></span>';
+    var row = e.url
+      ? '<a class="doc-row ev' + (e.hidden ? ' ev-hidden' : '') + '" href="' + esc(e.url) + '" target="_blank" rel="noopener">' + inner + '</a>'
+      : '<div class="doc-row ev' + (e.hidden ? ' ev-hidden' : '') + '">' + inner + '</div>';
+    if (!(st.profile && st.profile.is_admin)) return row;
+    return '<div class="doc-wrap">' + row + '<button type="button" class="rm" data-evhide="' + esc(e.id) + '" title="' +
+      (e.hidden ? 'Επαναφορά' : 'Απόκρυψη') + '" aria-label="' + (e.hidden ? 'Επαναφορά' : 'Απόκρυψη') + '">' +
+      (e.hidden ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>'
+                : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3 3.9M6.6 6.6C3.8 8.4 2 12 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/></svg>') +
+      '</button>' + (e.source === 'manual' ? '<button type="button" class="rm" data-evdel="' + esc(e.id) + '" title="Διαγραφή" aria-label="Διαγραφή"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>' : '') + '</div>';
+  }
+
+  function calAddForm(sp) {
+    return '<details class="lib-det cal-add"><summary>Προσθήκη διοργάνωσης</summary><form id="calAdd" class="cal-form">' +
+      '<input name="name" required placeholder="Όνομα διοργάνωσης">' +
+      '<select name="category">' + ['gr', 'cev', 'zonal', 'fivb'].map(function (c) { return '<option value="' + c + '">' + CATS[c] + '</option>'; }).join('') + '</select>' +
+      '<select name="gender"><option value="MW">Άνδρες & Γυναίκες</option><option value="M">Άνδρες</option><option value="W">Γυναίκες</option><option value="">—</option></select>' +
+      '<label>Από <input type="date" name="start_date" required></label><label>Έως <input type="date" name="end_date"></label>' +
+      '<input name="place" placeholder="Πόλη"><input name="country" placeholder="Χώρα" value="GR">' +
+      '<input name="series" placeholder="Σειρά / κατηγορία (προαιρετικό)"><input name="url" type="url" placeholder="Σύνδεσμος (προαιρετικό)">' +
+      '<button class="btn small" type="submit">Αποθήκευση (' + sportName(sp) + ')</button></form></details>';
+  }
+
+  function bindCalAdmin(sp) {
+    if (!st.profile.is_admin) return;
+    var f = $('#calAdd');
+    if (f) f.onsubmit = async function (ev) {
+      ev.preventDefault();
+      var o = { sport: sp, source: 'manual' };
+      new FormData(f).forEach(function (v, k) { v = String(v).trim(); o[k] = v || null; });
+      o.gender = o.gender || null;
+      o.id = 'manual-' + Date.now().toString(36);
+      var r = await st.sb.from('events').insert(o);
+      if (r.error) { toast('Σφάλμα: ' + r.error.message); return; }
+      st.events = null; toast('Προστέθηκε'); renderCalendar();
+    };
+    $('#calList').onclick = async function (ev) {
+      var h = ev.target.closest('[data-evhide]'), d = ev.target.closest('[data-evdel]');
+      if (!h && !d) return;
+      ev.preventDefault();
+      var id = (h || d).dataset[h ? 'evhide' : 'evdel'];
+      var e = st.events.filter(function (x) { return x.id === id; })[0];
+      if (!e) return;
+      var r;
+      if (d) {
+        if (!confirm('Διαγραφή της «' + e.name + '»;')) return;
+        r = await st.sb.from('events').delete().eq('id', id);
+        if (!r.error) st.events = st.events.filter(function (x) { return x.id !== id; });
+      } else {
+        var nv = !e.hidden;
+        r = await st.sb.from('events').update({ hidden: nv }).eq('id', id);
+        if (!r.error) e.hidden = nv;
+      }
+      if (r.error) { toast('Σφάλμα: ' + r.error.message); return; }
+      toast(d ? 'Διαγράφηκε' : (e.hidden ? 'Κρύφτηκε από τους χρήστες' : 'Εμφανίζεται ξανά'));
+      renderCalendar();
+    };
+  }
+
   async function renderAdmin() {
     app.innerHTML = '<div id="libBody"></div>' + footLinks(); bindFoot();
     var body = $('#libBody');
@@ -425,6 +595,12 @@
       html += '<table class="lib-table"><tr><th>Φορέας</th><th>Βρέθηκαν</th><th>Κρατήθηκαν</th><th>Νέα</th><th>Αλλαγές</th><th>Αφαιρέθηκαν</th><th></th></tr>' +
         Object.keys(run.summary || {}).map(function (k) {
           var x = run.summary[k];
+          if (k === 'calendar') {
+            var fd = x.feeds || {};
+            return '<tr><td>Ημερολόγιο</td><td colspan="5"><small>' + Object.keys(fd).map(function (f) {
+              return esc(f) + ': ' + (fd[f].ok ? fd[f].count : '<span class="lib-bad" title="' + esc(fd[f].error || '') + '">σφάλμα</span>');
+            }).join(' · ') + '</small></td><td>' + (x.ok ? '✓' : '<span class="lib-bad">σφάλμα</span>') + '</td></tr>';
+          }
           return '<tr><td>' + esc(x.name || k) + '</td><td>' + x.found + '</td><td>' + x.kept + '</td><td>' + x.new + '</td><td>' + x.changed +
             '</td><td>' + x.removed + '</td><td>' + (x.ok ? (x.errors ? '⚠️ ' + x.errors : '✓') : '<span class="lib-bad" title="' + esc(x.error || '') + '">σφάλμα</span>') + '</td></tr>';
         }).join('') + '</table>';
